@@ -1,0 +1,2599 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Card Chess (4x4 전략 카드 게임)</title>
+  <style>
+    :root {
+      --bg-main: #0f172a;
+      --bg-panel: #1e293b;
+      --bg-card: #334155;
+      --bg-card-hover: #3f4e63;
+      --border: #475569;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --p1-color: #38bdf8;
+      --p1-bg: rgba(56, 189, 248, 0.16);
+      --p2-color: #fb923c;
+      --p2-bg: rgba(251, 146, 60, 0.16);
+      --green-fill: #166534;
+      --green-border: #86efac;
+      --red-fill: #7f1d1d;
+      --red-border: #f87171;
+      --accent: #0ea5e9;
+      --gold: #fde68a;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+      background: var(--bg-main);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .status-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .status-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+    }
+
+    .badge.p1 { color: var(--p1-color); border-color: var(--p1-color); background: var(--p1-bg); }
+    .badge.p2 { color: var(--p2-color); border-color: var(--p2-color); background: var(--p2-bg); }
+
+    .header-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg-card);
+      color: var(--text-main);
+      padding: 7px 12px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      transition: background 0.15s, border-color 0.15s, transform 0.08s;
+    }
+
+    button:hover:not(:disabled) {
+      background: var(--bg-card-hover);
+      border-color: #64748b;
+    }
+
+    button:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    button:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      background: #0284c7;
+      border-color: #38bdf8;
+    }
+    button.primary:hover:not(:disabled) {
+      background: #0369a1;
+    }
+
+    button.danger {
+      background: #991b1b;
+      border-color: #f87171;
+    }
+    button.danger:hover:not(:disabled) {
+      background: #7f1d1d;
+    }
+
+    button.active-mode {
+      outline: 2px solid #38bdf8;
+      background: #0c4a6e;
+    }
+
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(340px, 1.35fr) minmax(340px, 1fr);
+      gap: 14px;
+      padding: 14px;
+      max-width: 1380px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    @media (max-width: 960px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .panel-title {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: #cbd5e1;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* Board */
+    .board-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #131c2e;
+      border-radius: 8px;
+      padding: 12px;
+      min-height: 440px;
+    }
+
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      grid-template-rows: repeat(4, 1fr);
+      gap: 8px;
+      width: min(100%, 560px);
+      aspect-ratio: 1 / 1;
+    }
+
+    .cell {
+      background: var(--bg-card);
+      border: 2px solid #64748b;
+      border-radius: 8px;
+      padding: 6px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      cursor: pointer;
+      transition: transform 0.1s, border-color 0.12s, background 0.12s;
+      overflow: hidden;
+    }
+
+    .cell:hover {
+      border-color: #94a3b8;
+    }
+
+    .cell.selected {
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45);
+    }
+
+    .cell.green {
+      background: var(--green-fill);
+      border-color: var(--green-border);
+      border-width: 3px;
+    }
+
+    .cell.red {
+      background: var(--red-fill);
+      border-color: var(--red-border);
+      border-width: 3px;
+    }
+
+    .cell.green.red {
+      background: linear-gradient(135deg, var(--green-fill) 50%, var(--red-fill) 50%);
+      border-color: var(--red-border);
+    }
+
+    .cell-coord {
+      font-size: 0.72rem;
+      color: #cbd5e1;
+      opacity: 0.75;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .row-tag {
+      font-size: 0.66rem;
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: rgba(15, 23, 42, 0.55);
+    }
+
+    .slot-box {
+      border-radius: 5px;
+      padding: 4px 5px;
+      font-size: 0.76rem;
+      line-height: 1.22;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .slot-box.p1 {
+      background: rgba(14, 165, 233, 0.22);
+      border-color: rgba(56, 189, 248, 0.65);
+    }
+
+    .slot-box.p2 {
+      background: rgba(249, 115, 22, 0.22);
+      border-color: rgba(251, 146, 60, 0.65);
+    }
+
+    .slot-name {
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .slot-building .slot-name { color: var(--gold); }
+    .slot-unit .slot-name { color: #bfdbfe; }
+
+    .slot-stats {
+      font-size: 0.72rem;
+      color: #e2e8f0;
+      display: flex;
+      justify-content: space-between;
+      gap: 4px;
+    }
+
+    .coexist-tag {
+      font-size: 0.66rem;
+      color: #fde047;
+      font-weight: 700;
+    }
+
+    /* Right side */
+    .draw-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .hand-strip {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      background: #131c2e;
+      border-radius: 8px;
+      padding: 10px;
+      min-height: 122px;
+      align-items: stretch;
+    }
+
+    .hand-empty {
+      margin: auto;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+
+    .hand-card {
+      min-width: 136px;
+      max-width: 170px;
+      flex: 1 0 136px;
+      background: #e2e8f0;
+      color: #0f172a;
+      border: 2px solid #475569;
+      border-radius: 8px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      cursor: pointer;
+      transition: transform 0.1s, border-color 0.12s;
+    }
+
+    .hand-card:hover {
+      transform: translateY(-2px);
+      background: #f8fafc;
+    }
+
+    .hand-card.selected {
+      background: #f8fafc;
+      border-color: #0ea5e9;
+      border-width: 3px;
+      box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.35);
+    }
+
+    .hc-name {
+      font-weight: 800;
+      font-size: 0.88rem;
+      text-align: center;
+    }
+
+    .hc-cat {
+      font-size: 0.74rem;
+      color: #334155;
+      text-align: center;
+    }
+
+    .hc-stat {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: #1e293b;
+      text-align: center;
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 4px;
+      padding: 3px;
+    }
+
+    .detail-box {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 0.86rem;
+      line-height: 1.48;
+      min-height: 128px;
+      white-space: pre-wrap;
+      color: #e2e8f0;
+    }
+
+    .action-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .action-grid .span-3 {
+      grid-column: span 3;
+    }
+
+    .log-box {
+      background: #090e1a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      height: 165px;
+      overflow-y: auto;
+      font-size: 0.8rem;
+      line-height: 1.42;
+      color: #cbd5e1;
+      user-select: text;
+    }
+
+    .log-line {
+      margin-bottom: 2px;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.35);
+      padding-bottom: 2px;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 16px;
+    }
+
+    .modal-backdrop.hidden {
+      display: none;
+    }
+
+    .modal {
+      background: var(--bg-panel);
+      border: 1px solid #64748b;
+      border-radius: 12px;
+      padding: 20px;
+      max-width: 420px;
+      width: 100%;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal h2 {
+      margin: 0;
+      font-size: 1.15rem;
+    }
+
+    .modal p {
+      margin: 0;
+      color: #cbd5e1;
+      font-size: 0.9rem;
+      line-height: 1.45;
+    }
+
+    .field-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field-row label {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #cbd5e1;
+    }
+
+    .radio-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .choice-btn {
+      padding: 10px;
+      text-align: center;
+    }
+
+    .choice-btn.selected {
+      background: #0284c7;
+      border-color: #38bdf8;
+    }
+
+    .target-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="status-group">
+      <div id="statusText" class="status-title">Card Chess 준비 중...</div>
+      <span id="p1Score" class="badge p1">P1 점령: 0/9</span>
+      <span id="p2Score" class="badge p2">P2 점령: 0/9</span>
+    </div>
+    <div class="header-actions">
+      <button id="btnNewGame" type="button">새 게임</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel">
+      <div class="panel-title">
+        <span>보드 (4x4) — 초록: 이동/배치/대상, 빨강: 공격</span>
+        <span style="font-size:0.78rem;color:#94a3b8;">우클릭 / Esc: 선택 취소</span>
+      </div>
+      <div class="board-wrap">
+        <div id="boardGrid" class="board-grid"></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-title"><span>드로우 더미 (드로우 페이즈에 클릭)</span></div>
+      <div class="draw-row">
+        <button id="drawUnit" type="button">유닛 더미 (0)</button>
+        <button id="drawBuilding" type="button">건물 더미 (0)</button>
+        <button id="drawMagic" type="button">마법 더미 (0)</button>
+      </div>
+
+      <div class="panel-title">
+        <span>핸드 (클릭하여 선택)</span>
+        <span id="handCount" style="font-size:0.78rem;color:#94a3b8;">0장</span>
+      </div>
+      <div id="handStrip" class="hand-strip"></div>
+
+      <div class="panel-title"><span>카드 상세</span></div>
+      <div id="detailBox" class="detail-box"></div>
+
+      <div class="action-grid">
+        <button id="btnPlace" type="button">배치</button>
+        <button id="btnMove" type="button">이동</button>
+        <button id="btnAttack" type="button">공격</button>
+        <button id="btnMagic" type="button">마법</button>
+        <button id="btnUnboard" type="button">하차</button>
+        <button id="btnEndTurn" type="button" class="primary">턴 종료</button>
+        <button id="btnCancel" type="button" class="span-3">선택 취소</button>
+      </div>
+
+      <div class="panel-title"><span>로그</span></div>
+      <div id="logBox" class="log-box"></div>
+    </section>
+  </main>
+
+  <!-- Setup Modal -->
+  <div id="setupModal" class="modal-backdrop">
+    <div class="modal">
+      <h2>Card Chess — 종족 선택</h2>
+      <p>2인 로컬 대전 게임입니다. 각 플레이어의 종족을 선택하세요. (9칸 점령 시 승리)</p>
+      <div class="field-row">
+        <label>P1 종족 (4행 배치)</label>
+        <div class="radio-group" id="p1RaceGroup">
+          <button type="button" class="choice-btn selected" data-race="orc">오크</button>
+          <button type="button" class="choice-btn" data-race="human">인간</button>
+        </div>
+      </div>
+      <div class="field-row">
+        <label>P2 종족 (1행 배치)</label>
+        <div class="radio-group" id="p2RaceGroup">
+          <button type="button" class="choice-btn" data-race="orc">오크</button>
+          <button type="button" class="choice-btn selected" data-race="human">인간</button>
+        </div>
+      </div>
+      <button id="btnStartGame" type="button" class="primary">게임 시작</button>
+    </div>
+  </div>
+
+  <!-- Target Choice Modal -->
+  <div id="targetModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h2 id="targetModalTitle">대상 선택</h2>
+      <p id="targetModalDesc">공존 칸에서 대상을 선택하세요.</p>
+      <div id="targetList" class="target-list"></div>
+      <button id="btnCancelTarget" type="button">취소</button>
+    </div>
+  </div>
+
+  <!-- Game Over Modal -->
+  <div id="winModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h2>게임 종료</h2>
+      <p id="winModalDesc"></p>
+      <button id="btnPlayAgain" type="button" class="primary">새 게임 시작</button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const ROWS = 4;
+      const COLS = 4;
+      const Phase = { DRAW: "draw", PLAY: "play", PLAY_END: "play_end" };
+      const Category = { UNIT: "unit", BUILDING: "building", MAGIC: "magic" };
+      const BehaviorType = {
+        WARRIOR: "warrior",
+        ARCHER: "archer",
+        RIDER: "rider",
+        ARCHER_CAVALRY: "archer_cavalry",
+        KNIGHT: "knight",
+      };
+      const BuildingType = {
+        STATUE: "statue",
+        FORTRESS: "fortress",
+        TENT: "tent",
+        MOBILE_FORTRESS: "mobile_fortress",
+        NORMAL: "normal",
+      };
+      const DIR_ORTHO = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      const DIR_DIAG = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+      const DIR_8 = [...DIR_ORTHO, ...DIR_DIAG];
+      const RACES = { orc: "오크", human: "인간" };
+
+      let _nextId = 1;
+      function nid() {
+        return _nextId++;
+      }
+
+      function deepClone(obj) {
+        return JSON.parse(JSON.stringify(obj));
+      }
+
+      function tmpl(name, category, race, opts = {}) {
+        const {
+          atk = 0,
+          hp = 0,
+          defense = 0,
+          behavior = null,
+          building_type = null,
+          effect = "",
+          keywords = [],
+          ...meta
+        } = opts;
+        return {
+          id: 0,
+          name,
+          category,
+          race,
+          owner: null,
+          atk,
+          hp,
+          max_hp: hp,
+          defense,
+          max_defense: defense,
+          behavior,
+          building_type,
+          effect,
+          keywords: [...keywords],
+          meta: deepClone(meta),
+          move_chances: 0,
+          attack_chances: 0,
+          extra_actions: 0,
+          acted: false,
+          moved_this_turn: false,
+          attacked_this_turn: false,
+          summoned: false,
+          turn_entered: 0,
+          temp_buffs: [],
+          merged_parts: [],
+          boarded_unit_id: null,
+          boarding_origin: null,
+          base_atk: null,
+          base_hp: null,
+          base_defense: null,
+        };
+      }
+
+      function ensureBaseStats(card) {
+        if (card.base_atk === null || card.base_atk === undefined) card.base_atk = Number(card.atk);
+        if (card.base_hp === null || card.base_hp === undefined) card.base_hp = Number(card.max_hp || card.hp);
+        if (card.base_defense === null || card.base_defense === undefined) card.base_defense = Number(card.max_defense || card.defense);
+      }
+
+      // 고유 능력치: 덱에 있을 때의 값. 피해·버프·합체 등 어떤 효과도 바꾸지 못한다.
+      function innateStat(card, stat) {
+        ensureBaseStats(card);
+        return Number(card["base_" + stat]);
+      }
+
+      function makeInstance(template, owner) {
+        const c = deepClone(template);
+        c.id = nid();
+        c.owner = owner;
+        c.max_hp = c.hp;
+        c.max_defense = c.defense;
+        c.extra_actions = 0;
+        c.summoned = false;
+        ensureBaseStats(c);
+        return c;
+      }
+
+      const CARD_POOL = {
+        orc: {
+          unit: [
+            tmpl("오크 전사", "unit", "orc", { atk: 2, hp: 3, defense: 1, behavior: "warrior", effect: "기본 전사. 배치시: 인접 아군 전사 ATK+1(이번 턴)." }),
+            tmpl("오크 궁수", "unit", "orc", { atk: 2, hp: 2, defense: 0, behavior: "archer", effect: "이동 또는 공격 중 하나만 가능." }),
+            tmpl("오크 기병", "unit", "orc", { atk: 2, hp: 3, defense: 1, behavior: "rider", effect: "공격 전 이동 필요." }),
+            tmpl("오크 기사", "unit", "orc", { atk: 3, hp: 3, defense: 1, behavior: "knight", effect: "공격 전 이동 필요. 처치시 추가 행동력+1." }),
+            tmpl("오크 창병", "unit", "orc", { atk: 3, hp: 3, defense: 3, behavior: "warrior", slaughter: true, effect: "도살: 전투로 적을 처치하면 처치한 적의 고유 HP만큼 회복(한 턴 여러 번 가능)." }),
+
+          ],
+          building: [
+            tmpl("오크 요새", "building", "orc", { atk: 1, hp: 4, defense: 2, building_type: "fortress", effect: "추가 행동력 부여 시 공격 가능." }),
+            tmpl("오크 천막", "building", "orc", { atk: 0, hp: 3, defense: 1, building_type: "tent", effect: "추가 행동력 부여 시 이동 가능." }),
+            tmpl("오크 석상", "building", "orc", { atk: 0, hp: 5, defense: 3, building_type: "statue", effect: "이동/공격/추가 행동력 불가." }),
+          ],
+          magic: [
+            tmpl("전쟁 함성", "magic", "orc", { effect: "아군 유닛 1장 ATK+1(이번 턴).", spell: "buff_atk", spell_value: 1 }),
+            tmpl("거친 회복", "magic", "orc", { effect: "아군 유닛/건물 1장 HP+2(최대 HP까지, 방어력 무시).", spell: "heal_hp", spell_value: 2 }),
+            tmpl("야전 병원", "magic", "orc", { effect: "지정 칸과 인접 아군 전체 HP+2. 최대 HP인 카드는 회복되지 않음.", spell: "heal_area", spell_value: 2 }),
+            tmpl("혈통 회복", "magic", "orc", { effect: "내 오크 종족 전체 HP+2. 최대 HP인 카드는 회복되지 않음.", spell: "heal_race", spell_value: 2, target_race: "orc" }),
+
+            tmpl("돌진 명령", "magic", "orc", { effect: "아군 유닛 1장에게 추가 행동력+1.", spell: "extra_action", spell_value: 1 }),
+            tmpl("화염 타격", "magic", "orc", { effect: "적 유닛/건물 1장에게 2 효과 피해(방어력 무시).", spell: "damage_hp", spell_value: 2 }),
+            tmpl("오크 결속", "magic", "orc", { effect: "내 오크 종족 전체 DEF+2(이번 턴). 다른 플레이어의 오크는 영향 없음.", spell: "race_buff", spell_value: 2, stat: "defense", target_race: "orc", duration: "this_turn" }),
+
+            tmpl("덫", "magic", "orc", {
+              effect: "소환 마법. 빈 칸에 소환되면 0/1 요새가 됨. 마법 파괴 면역. 전투 파괴 시 공격자 마법 파괴.",
+              magic_type: "summon",
+              summon_as: {
+                name: "덫", category: "building", race: "orc",
+                atk: 0, hp: 1, defense: 0, building_type: "fortress",
+                effect: "마법 파괴 면역. 전투로 파괴 시 공격 유닛 마법 파괴.",
+                immune_magic: true, trap_retaliation: true,
+              },
+            }),
+          ],
+        },
+        human: {
+          unit: [
+            tmpl("인간 전사", "unit", "human", { atk: 2, hp: 3, defense: 1, behavior: "warrior", effect: "기본 전사." }),
+            tmpl("인간 궁수", "unit", "human", { atk: 2, hp: 2, defense: 0, behavior: "archer", effect: "이동 또는 공격 중 하나만 가능." }),
+            tmpl("인간 기사", "unit", "human", { atk: 2, hp: 3, defense: 1, behavior: "knight", effect: "공격 전 이동 필요. 처치시 추가 행동력+1." }),
+            tmpl("인간 도살꾼", "unit", "human", { atk: 3, hp: 3, defense: 3, behavior: "warrior", slaughter: true, effect: "도살: 전투로 적을 처치하면 처치한 적의 고유 HP만큼 회복(한 턴 여러 번 가능)." }),
+
+            tmpl("인간 기병", "unit", "human", { atk: 2, hp: 3, defense: 1, behavior: "rider", effect: "공격 전 이동 필요." }),
+          ],
+          building: [
+            tmpl("인간 요새", "building", "human", { atk: 1, hp: 4, defense: 2, building_type: "fortress", effect: "추가 행동력 부여 시 공격 가능." }),
+            tmpl("인간 천막", "building", "human", { atk: 0, hp: 3, defense: 1, building_type: "tent", effect: "추가 행동력 부여 시 이동 가능." }),
+            tmpl("인간 석상", "building", "human", { atk: 0, hp: 5, defense: 3, building_type: "statue", effect: "이동/공격/추가 행동력 불가." }),
+          ],
+          magic: [
+            tmpl("축복", "magic", "human", { effect: "아군 유닛/건물 1장 HP+2(최대 HP까지, 방어력 무시).", spell: "heal_hp", spell_value: 2 }),
+            tmpl("정밀 사격", "magic", "human", { effect: "적 유닛/건물 1장에게 2 효과 피해(방어력 무시).", spell: "damage_hp", spell_value: 2 }),
+            tmpl("재정비", "magic", "human", { effect: "아군 유닛 1장에게 추가 행동력+1.", spell: "extra_action", spell_value: 1 }),
+            tmpl("수호 방패", "magic", "human", { effect: "아군 유닛/건물 1장 DEF+1.", spell: "buff_def", spell_value: 1 }),
+            tmpl("광역 축복", "magic", "human", { effect: "지정 칸과 인접 아군 전체 HP+2. 최대 HP인 카드는 회복되지 않음.", spell: "heal_area", spell_value: 2 }),
+            tmpl("성체 축복", "magic", "human", { effect: "필드의 아군 전체 HP+1. 모두 최대 HP여도 발동하며 over heal은 없음.", spell: "heal_field", spell_value: 1 }),
+
+            tmpl("인간 결속", "magic", "human", { effect: "내 인간 종족 전체 DEF+2(이번 턴). 다른 플레이어의 인간은 영향 없음.", spell: "race_buff", spell_value: 2, stat: "defense", target_race: "human", duration: "this_turn" }),
+
+            tmpl("덫", "magic", "human", {
+              effect: "소환 마법. 빈 칸에 소환되면 0/1 요새가 됨. 마법 파괴 면역. 전투 파괴 시 공격자 마법 파괴.",
+              magic_type: "summon",
+              summon_as: {
+                name: "덫", category: "building", race: "human",
+                atk: 0, hp: 1, defense: 0, building_type: "fortress",
+                effect: "마법 파괴 면역. 전투로 파괴 시 공격 유닛 마법 파괴.",
+                immune_magic: true, trap_retaliation: true,
+              },
+            }),
+          ],
+        },
+      };
+
+      function shuffle(arr) {
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        return arr;
+      }
+
+      function buildDecks(race, owner) {
+        const pool = CARD_POOL[race];
+        const decks = { unit: [], building: [], magic: [] };
+        for (const cat of ["unit", "building", "magic"]) {
+          const cards = [];
+          for (const t of pool[cat]) {
+            cards.push(makeInstance(t, owner));
+            cards.push(makeInstance(t, owner));
+          }
+          shuffle(cards);
+          decks[cat] = cards;
+        }
+        return decks;
+      }
+
+      function hasKeyword(card, key) {
+        if (!card) return false;
+        return (card.keywords && card.keywords.includes(key)) || Boolean(card.meta && card.meta[key]);
+      }
+
+      function isStealthed(card) { return hasKeyword(card, "stealth"); }
+      function isInvincible(card) { return hasKeyword(card, "invincible"); }
+      function hasMagicResist(card) { return hasKeyword(card, "magic_resist"); }
+      function immuneCombatDamage(card) { return hasKeyword(card, "immune_combat_damage"); }
+
+      // Single source of truth for coexist compatibility (used by preview and engine)
+      function canCoexist(building, unit) {
+        if (!building || !unit) return true;
+        let mode = building.meta?.coexist_mode || unit.meta?.coexist_mode;
+        if (!["housing", "boarding", "special", "merge", "synthesis"].includes(mode)) {
+          if (!(building.meta?.allows_unit_coexist || unit.meta?.allows_building_coexist)) return false;
+          mode = mode || "housing";
+        }
+        const allows = building.meta?.coexist_accepts || building.meta?.accepts;
+        if (allows && Array.isArray(allows)) {
+          let ok = false;
+          for (const a of allows) {
+            if (a === unit.name || a === unit.category || a === unit.race) ok = true;
+            if (typeof a === "string" && a.startsWith("tag:")) {
+              if (hasKeyword(unit, a.split(":")[1])) ok = true;
+            }
+          }
+          if (!ok && !(building.meta?.allows_unit_coexist || unit.meta?.allows_building_coexist)) return false;
+        }
+        return true;
+      }
+
+      function isCoexistPair(cell) {
+        return Boolean(cell.unit && cell.building && ["housing", "boarding", "special"].includes(cell.coexist_mode));
+      }
+
+
+      const SINGLE_HEAL_SPELLS = ["heal_hp"];
+      const AREA_HEAL_SPELLS = ["heal_area"];
+      const FIELD_HEAL_SPELLS = ["heal_field", "heal_race"];
+      function isHealable(card) { return Boolean(card && card.max_hp > 0 && card.hp < card.max_hp); }
+      function healAreaCoords(board, r, c) {
+        const out = [[r, c]];
+        for (const [dr, dc] of DIR_ORTHO) {
+          const nr = r + dr, nc = c + dc;
+          if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) out.push([nr, nc]);
+        }
+        return out;
+      }
+      function areaHasHealableAlly(board, coords, playerNum) {
+        for (const [rr, cc] of coords) {
+          const cell = board.cell(rr, cc);
+          for (const cand of [cell.unit, cell.building]) {
+            if (cand && cand.owner === playerNum && isHealable(cand)) return true;
+          }
+        }
+        return false;
+      }
+      function healCandidates(game, spell, anchor, playerNum) {
+        let coords;
+        if (spell === "heal_area") {
+          const pos = game.board.find(anchor.id);
+          coords = pos ? healAreaCoords(game.board, pos.r, pos.c) : [];
+        } else {
+          coords = [];
+          for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) coords.push([r, c]);
+        }
+        const race = game.players[playerNum - 1].race;
+        const out = [], seen = new Set();
+        for (const [rr, cc] of coords) {
+          const cell = game.board.cell(rr, cc);
+          for (const cand of [cell.unit, cell.building]) {
+            if (!cand || seen.has(cand.id)) continue;
+            seen.add(cand.id);
+            if (cand.owner !== playerNum) continue;
+            if (spell === "heal_race" && !factionMatches(cand, race, playerNum)) continue;
+            out.push(cand);
+          }
+        }
+        return out;
+      }
+
+      function factionMatches(card, race, playerNum) {
+        return Boolean(card && card.owner === playerNum && card.race === race);
+      }
+
+      function activePlayerNumber(turnNumber) { return turnNumber % 2 === 1 ? 1 : 2; }
+      function isPlayerTurn(turnNumber, playerNum) { return activePlayerNumber(turnNumber) === playerNum; }
+      function withinNTurns(currentTurn, startTurn, n) {
+        if (n <= 0) return false;
+        return startTurn <= currentTurn && currentTurn <= startTurn + n - 1;
+      }
+      function hasBuildingAct(card) {
+        if (!card || card.category !== Category.BUILDING) return true;
+        if (card.building_type === BuildingType.STATUE) return false;
+        return card.move_chances > 0 || card.attack_chances > 0;
+      }
+
+
+      // ---------- Board ----------
+      class Board {
+        constructor() {
+          this.grid = Array.from({ length: ROWS }, () =>
+            Array.from({ length: COLS }, () => ({
+              unit: null,
+              building: null,
+              coexist_mode: null,
+              locked: false,
+            }))
+          );
+          this.pendingUsed = [];
+        }
+        takeUsed() { const used = [...this.pendingUsed]; this.pendingUsed = []; return used; }
+        inBounds(r, c) { return r >= 0 && r < ROWS && c >= 0 && c < COLS; }
+        cell(r, c) { return this.grid[r][c]; }
+        find(cardId) {
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              const cell = this.grid[r][c];
+              if (cell.unit && cell.unit.id === cardId) return { r, c, slot: "unit", card: cell.unit };
+              if (cell.building && cell.building.id === cardId) return { r, c, slot: "building", card: cell.building };
+            }
+          }
+          return null;
+        }
+        remove(cardId) {
+          const found = this.find(cardId);
+          if (!found) return null;
+          const cell = this.grid[found.r][found.c];
+          cell[found.slot] = null;
+          if (!cell.unit && !cell.building) {
+            cell.coexist_mode = null;
+            cell.locked = false;
+          }
+          return found.card;
+        }
+        canCoexist(building, unit) { return canCoexist(building, unit); }
+        applyBoarding(building, unit) {
+          if (!building || !unit) return;
+          if (building.boarded_unit_id === unit.id) return;
+          ensureBaseStats(unit);
+          ensureBaseStats(building);
+          if (!building.meta.boarding_origin) {
+            building.meta.boarding_origin = {
+              atk: Number(building.atk),
+              defense: Number(building.defense),
+              max_defense: Number(building.max_defense),
+            };
+          }
+          building.boarded_unit_id = unit.id;
+          unit.boarding_origin = { boarded_in: building.id };
+          building.atk += Number(unit.atk);
+          building.defense += Number(unit.hp);
+          building.max_defense = Math.max(Number(building.max_defense), Number(building.defense));
+          unit.meta.boarded = true;
+          unit.meta.boarded_in = building.id;
+        }
+        tryMergeOrReject(cell, slot, incoming) {
+          const existing = cell[slot];
+          if (!existing) return [false, "빈 슬롯"];
+          if (incoming.meta?.merge && existing.meta?.merge && incoming.name === existing.name && incoming.category === existing.category) {
+            ensureBaseStats(existing);
+            ensureBaseStats(incoming);
+            const baseAtk = Number(incoming.base_atk ?? incoming.atk);
+            const baseHp = Number(incoming.base_hp ?? (incoming.max_hp || incoming.hp));
+            const baseDef = Number(incoming.base_defense ?? (incoming.max_defense || incoming.defense));
+            existing.atk += baseAtk;
+            existing.hp += baseHp;
+            existing.max_hp += baseHp;
+            existing.defense += baseDef;
+            existing.max_defense = Math.max(Number(existing.max_defense), Number(existing.defense));
+            existing.merged_parts.push({ id: incoming.id, name: incoming.name });
+            this.pendingUsed.push(incoming); // used -> graveyard
+            return [true, "merged"];
+          }
+          const syn = incoming.meta?.synthesis_with;
+          if (syn && existing.name === syn && incoming.meta?.synthesis_result) {
+            const resSpec = incoming.meta.synthesis_result;
+            const newCard = makeInstance(tmpl(resSpec.name, resSpec.category, resSpec.race, resSpec), incoming.owner || existing.owner || 1);
+            newCard.summoned = true;
+            cell[slot] = newCard;
+            newCard.merged_parts = [{ id: existing.id, name: existing.name }, { id: incoming.id, name: incoming.name }];
+            this.pendingUsed.push(existing, incoming); // used -> graveyard
+            return [true, "synthesized"];
+          }
+          return [false, "해당 칸에 이미 카드가 있습니다."];
+        }
+        place(card, r, c) {
+          const cell = this.grid[r][c];
+          if (card.category === Category.UNIT) {
+            if (cell.unit) return this.tryMergeOrReject(cell, "unit", card);
+            if (cell.building && !this.canCoexist(cell.building, card)) return [false, "건물과 공존할 수 없습니다."];
+            if (cell.building && (cell.building.meta?.coexist_mode === "boarding" || card.meta?.coexist_mode === "boarding")) {
+              cell.unit = card;
+              cell.coexist_mode = "boarding";
+              this.applyBoarding(cell.building, card);
+              return [true, "boarded"];
+            }
+            cell.unit = card;
+            if (cell.building) cell.coexist_mode = cell.coexist_mode || cell.building.meta?.coexist_mode || "housing";
+            return [true, "ok"];
+          }
+          if (card.category === Category.BUILDING) {
+            if (cell.building) return this.tryMergeOrReject(cell, "building", card);
+            if (cell.unit && !this.canCoexist(card, cell.unit)) return [false, "건물과 공존할 수 없습니다."];
+            cell.building = card;
+            if (cell.unit) {
+              if (card.meta?.coexist_mode === "boarding" || cell.unit.meta?.coexist_mode === "boarding") {
+                cell.coexist_mode = "boarding";
+                this.applyBoarding(card, cell.unit);
+              } else {
+                cell.coexist_mode = cell.coexist_mode || card.meta?.coexist_mode || "housing";
+              }
+            }
+            return [true, "ok"];
+          }
+          return [false, "마법 카드는 필드에 배치할 수 없습니다."];
+        }
+        unboard(r, c, toR, toC) {
+          const cell = this.cell(r, c);
+          const building = cell.building;
+          const unit = cell.unit;
+          if (!building || !unit) return [false, "공존 유닛이 없습니다.", null];
+          const dst = this.cell(toR, toC);
+          if (dst.unit !== null) return [false, "하차 대상 칸에 유닛이 있습니다.", null];
+          if (dst.building !== null && !this.canCoexist(dst.building, unit)) return [false, "하차 대상 칸에 공존 불가 건물이 있습니다.", null];
+          if (building.boarded_unit_id === unit.id) {
+            const origin = building.meta?.boarding_origin;
+            if (origin) {
+              building.atk = Number(origin.atk ?? building.atk);
+              building.defense = Number(origin.defense ?? building.defense);
+              building.max_defense = Number(origin.max_defense ?? building.max_defense);
+            }
+            delete building.meta.boarding_origin;
+            building.boarded_unit_id = null;
+          }
+          delete unit.meta.boarded;
+          delete unit.meta.boarded_in;
+          unit.boarding_origin = null;
+          cell.unit = null;
+          cell.coexist_mode = cell.building ? (cell.building.meta?.coexist_mode || null) : null;
+          dst.unit = unit;
+          if (dst.building) {
+            if (dst.building.meta?.coexist_mode === "boarding" || unit.meta?.coexist_mode === "boarding") {
+              dst.coexist_mode = "boarding";
+              this.applyBoarding(dst.building, unit);
+            } else {
+              dst.coexist_mode = dst.coexist_mode || dst.building.meta?.coexist_mode || "housing";
+            }
+          }
+          return [true, "ok", unit];
+        }
+        countOwned(playerNum) {
+          let n = 0;
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              const cell = this.grid[r][c];
+              if ((cell.unit && cell.unit.owner === playerNum) || (cell.building && cell.building.owner === playerNum)) n++;
+            }
+          }
+          return n;
+        }
+      }
+
+      // ---------- Rules ----------
+      const Rules = {
+        frontRow(playerNum) { return playerNum === 1 ? 3 : 0; },
+        canPlace(board, card, r, c, playerNum, summon = false) {
+          if (!board.inBounds(r, c)) return [false, "범위 밖"];
+          if (card.category === Category.MAGIC) return [false, "마법 카드는 배치할 수 없습니다."];
+          if (!summon && r !== Rules.frontRow(playerNum)) return [false, "자신의 1행에만 배치할 수 있습니다."];
+          const cell = board.cell(r, c);
+          if (card.category === Category.UNIT) {
+            if (cell.unit) {
+              if (card.meta?.merge || card.meta?.synthesis_with) return [true, "ok"];
+              return [false, "유닛이 이미 있습니다."];
+            }
+            if (cell.building && !board.canCoexist(cell.building, card)) return [false, "건물과 공존할 수 없습니다."];
+            return [true, "ok"];
+          }
+          if (card.category === Category.BUILDING) {
+            if (cell.building) {
+              if (card.meta?.merge || card.meta?.synthesis_with) return [true, "ok"];
+              return [false, "건물이 이미 있습니다."];
+            }
+            if (cell.unit && !board.canCoexist(card, cell.unit)) return [false, "유닛과 공존할 수 없습니다."];
+            return [true, "ok"];
+          }
+          return [false, "배치 불가"];
+        },
+        moveTargets(board, r, c, playerNum, slot = null) {
+          const cell = board.cell(r, c);
+          let card = null;
+          if (slot === "unit") card = cell.unit && cell.unit.owner === playerNum ? cell.unit : null;
+          else if (slot === "building") card = cell.building && cell.building.owner === playerNum ? cell.building : null;
+          else {
+            card = cell.unit && cell.unit.owner === playerNum ? cell.unit : null;
+            if (!card && cell.building && cell.building.owner === playerNum) card = cell.building;
+          }
+          if (!card) return [];
+          if (card.category === Category.UNIT) {
+            if (card.move_chances <= 0) return [];
+            if (card.behavior === BehaviorType.ARCHER && card.acted) return [];
+          } else if (card.category === Category.BUILDING) {
+            if (card.building_type === BuildingType.STATUE) return [];
+            if (card.building_type !== BuildingType.TENT && card.building_type !== BuildingType.MOBILE_FORTRESS) return [];
+            if (card.move_chances <= 0) return [];
+          } else {
+            return [];
+          }
+          const res = [];
+          for (const [dr, dc] of DIR_ORTHO) {
+            const nr = r + dr, nc = c + dc;
+            if (!board.inBounds(nr, nc)) continue;
+            const dst = board.cell(nr, nc);
+            if (card.category === Category.UNIT) {
+              if (dst.unit === null && (dst.building === null || board.canCoexist(dst.building, card))) res.push([nr, nc]);
+            } else {
+              // Coexist body moves as one: only a completely empty cell is legal.
+              if (isCoexistPair(cell)) {
+                if (dst.unit === null && dst.building === null) res.push([nr, nc]);
+              } else if (dst.building === null && (dst.unit === null || canCoexist(card, dst.unit))) {
+                res.push([nr, nc]);
+              }
+            }
+          }
+          return res;
+        },
+        isAttackTargetable(attacker, target) {
+          if (!target || !attacker || target.owner === attacker.owner) return false;
+          if (hasKeyword(target, "untargetable_by_attack")) return false;
+          if (immuneCombatDamage(target) && !hasKeyword(attacker, "ignore_combat_immunity")) return false;
+          if (isStealthed(target) && !hasKeyword(attacker, "detector")) return false;
+          return true;
+        },
+        canSnipeTarget(attacker, target) {
+          if (!target || !attacker || target.owner === attacker.owner) return false;
+          if (isStealthed(target)) return false;
+          if (hasKeyword(target, "untargetable_by_attack")) return false;
+          if (immuneCombatDamage(target) && !hasKeyword(attacker, "ignore_combat_immunity")) return false;
+          return true;
+        },
+        pierceStopsOn(card) {
+          if (!card) return false;
+          if (hasKeyword(card, "barrier") || hasKeyword(card, "fortress_wall")) return true;
+          return card.building_type === BuildingType.FORTRESS || card.building_type === BuildingType.MOBILE_FORTRESS;
+        },
+        attackProfile(board, r, c, playerNum) {
+          const cell = board.cell(r, c);
+          let attacker = null;
+          if (cell.unit && cell.unit.owner === playerNum) attacker = cell.unit;
+          else if (cell.building && cell.building.owner === playerNum) attacker = cell.building;
+          if (!attacker) return null;
+          let dirs = DIR_ORTHO;
+          let rng = Math.max(1, Number(attacker.meta?.range || 1));
+          if (attacker.category === Category.UNIT) {
+            if (attacker.attack_chances <= 0) return null;
+            const b = attacker.behavior;
+            if (b === BehaviorType.ARCHER && attacker.acted) return null;
+            if ((b === BehaviorType.RIDER || b === BehaviorType.KNIGHT) && !attacker.moved_this_turn) return null;
+            if (b === BehaviorType.ARCHER || b === BehaviorType.ARCHER_CAVALRY) dirs = DIR_8;
+          } else if (attacker.category === Category.BUILDING) {
+            if (attacker.building_type === BuildingType.STATUE) return null;
+            if (attacker.building_type !== BuildingType.FORTRESS && attacker.building_type !== BuildingType.MOBILE_FORTRESS) return null;
+            if (attacker.attack_chances <= 0) return null;
+          } else {
+            return null;
+          }
+          return {
+            attacker,
+            dirs,
+            range: rng,
+            pierce: Boolean(attacker.meta?.pierce),
+            snipe: Boolean(attacker.meta?.snipe),
+          };
+        },
+        attackTargets(board, r, c, playerNum) {
+          const prof = Rules.attackProfile(board, r, c, playerNum);
+          if (!prof) return [];
+          const { attacker, dirs, range, pierce, snipe } = prof;
+          const seen = new Set();
+          const res = [];
+          for (const [dr, dc] of dirs) {
+            for (let dist = 1; dist <= range; dist++) {
+              const nr = r + dr * dist, nc = c + dc * dist;
+              if (!board.inBounds(nr, nc)) break;
+              const dst = board.cell(nr, nc);
+              const occupants = [dst.unit, dst.building].filter(Boolean);
+              const enemyOccupants = occupants.filter((x) => x.owner !== playerNum);
+              const key = `${nr},${nc}`;
+              if (snipe) {
+                for (const t of enemyOccupants) {
+                  if (Rules.canSnipeTarget(attacker, t) && !seen.has(key)) {
+                    seen.add(key);
+                    res.push([nr, nc]);
+                    break;
+                  }
+                }
+                continue;
+              }
+              if (pierce) {
+                let stop = false;
+                for (const occ of occupants) {
+                  if (occ.owner !== playerNum && occ.category === Category.UNIT && Rules.isAttackTargetable(attacker, occ)) {
+                    if (!(dst.building && dst.unit && occ === dst.unit)) {
+                      if (!seen.has(key)) { seen.add(key); res.push([nr, nc]); }
+                    }
+                  }
+                  if (Rules.pierceStopsOn(occ)) stop = true;
+                }
+                if (stop) break;
+                continue;
+              }
+              if (enemyOccupants.length > 0) {
+                for (const t of enemyOccupants) {
+                  if (t.category === Category.UNIT && dst.building && dst.unit && t === dst.unit && ["housing", "boarding", "special"].includes(dst.coexist_mode)) continue;
+                  if (Rules.isAttackTargetable(attacker, t)) {
+                    if (!seen.has(key)) { seen.add(key); res.push([nr, nc]); }
+                    break;
+                  }
+                }
+                break;
+              }
+              if (occupants.length > 0) break;
+            }
+          }
+          return res;
+        },
+        collectPierceTargets(board, r, c, playerNum) {
+          const prof = Rules.attackProfile(board, r, c, playerNum);
+          if (!prof || !prof.pierce) return [];
+          const { attacker, dirs, range } = prof;
+          const hits = [];
+          const seen = new Set();
+          for (const [dr, dc] of dirs) {
+            for (let dist = 1; dist <= range; dist++) {
+              const nr = r + dr * dist, nc = c + dc * dist;
+              if (!board.inBounds(nr, nc)) break;
+              const dst = board.cell(nr, nc);
+              const occupants = [dst.unit, dst.building].filter(Boolean);
+              let stop = false;
+              for (const occ of occupants) {
+                if (occ.owner !== playerNum && occ.category === Category.UNIT && Rules.isAttackTargetable(attacker, occ)) {
+                  if (!(dst.building && dst.unit && occ === dst.unit && ["housing", "boarding", "special"].includes(dst.coexist_mode))) {
+                    if (!seen.has(occ.id)) { seen.add(occ.id); hits.push(occ); }
+                  }
+                }
+                if (Rules.pierceStopsOn(occ)) stop = true;
+              }
+              if (stop) break;
+            }
+          }
+          return hits;
+        },
+        canMagicTarget(spellCard, target, casterPlayerNum) {
+          const spell = spellCard.meta?.spell;
+          if (!target) return false;
+          if (hasKeyword(target, "untargetable_by_magic")) return false;
+          if (isInvincible(target) && spell === "damage_hp") return false;
+          if (hasMagicResist(target) && ["damage_hp", "debuff", "control"].includes(spell)) return false;
+          if (SINGLE_HEAL_SPELLS.includes(spell) && !isHealable(target)) return false;
+          if (["heal_hp", "heal_area", "heal_field", "heal_race", "buff_atk", "extra_action", "buff_def", "grant_keyword", "race_buff"].includes(spell)) return target.owner === casterPlayerNum;
+          if (["damage_hp", "debuff", "control"].includes(spell)) return target.owner !== casterPlayerNum;
+          return false;
+        },
+        magicTargets(game, spellCard, playerNum) {
+          const targets = [];
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              const cell = game.board.cell(r, c);
+              if (AREA_HEAL_SPELLS.includes(spellCard.meta?.spell) && !areaHasHealableAlly(game.board, healAreaCoords(game.board, r, c), playerNum)) continue;
+              for (const t of [cell.unit, cell.building]) {
+                if (!t) continue;
+                if (spellCard.meta?.spell === "extra_action" && t.category === Category.BUILDING && t.building_type === BuildingType.STATUE) continue;
+                if (Rules.canMagicTarget(spellCard, t, playerNum)) targets.push({ r, c, id: t.id });
+              }
+            }
+          }
+          return targets;
+        },
+      };
+
+      // 도살: 전투 처치 시 처치한 적의 고유 HP만큼 자기 HP 회복 (한 턴 여러 번)
+      function applySlaughter(game, removed, killer) {
+        if (!killer || !game.board.find(killer.id)) return;
+        if (!hasKeyword(killer, "slaughter")) return;
+        const amount = innateStat(removed, "hp");
+        const before = killer.hp;
+        killer.hp = Math.min(killer.max_hp, killer.hp + amount);
+        const healed = killer.hp - before;
+        game.emitEvent("SLAUGHTER_HEAL", {
+          source: removed, target: killer, player: killer.owner,
+          data: { amount: healed, innate_hp: amount }
+        });
+        game.log(`도살: ${killer.name}이(가) ${removed.name}의 고유 HP ${amount}만큼 회복 (+${healed})`);
+      }
+
+      // ---------- Effects & Combat ----------
+      const Effects = {
+        damageHp(target, amount) {
+          if (amount <= 0 || !target || isInvincible(target)) return 0;
+          const before = target.hp;
+          target.hp -= amount;
+          return before - target.hp;
+        },
+        damageCombat(target, amount) {
+          const result = { defense_damage: 0, hp_damage: 0, absorbed_by_defense: 0 };
+          if (amount <= 0 || !target || isInvincible(target) || immuneCombatDamage(target)) return result;
+          let rem = amount;
+          if (target.defense > 0) {
+            const abs = Math.min(target.defense, rem);
+            target.defense -= abs;
+            rem -= abs;
+            result.defense_damage = abs;
+            result.absorbed_by_defense = abs;
+          }
+          if (rem > 0) {
+            const before = target.hp;
+            target.hp -= rem;
+            result.hp_damage = before - target.hp;
+          }
+          return result;
+        },
+        healHp(target, amount) {
+          if (amount <= 0 || !target) return 0;
+          const before = target.hp;
+          target.hp = Math.min(target.max_hp, target.hp + amount);
+          return target.hp - before;
+        },
+        isDead(card) {
+          return card !== null && card.hp <= 0 && !isInvincible(card);
+        },
+        revertBoarding(building, unit) {
+          const origin = building.meta?.boarding_origin;
+          if (origin) {
+            building.atk = Number(origin.atk ?? building.atk);
+            building.defense = Number(origin.defense ?? building.defense);
+            building.max_defense = Number(origin.max_defense ?? building.max_defense);
+          }
+          if (building.meta) delete building.meta.boarding_origin;
+          building.boarded_unit_id = null;
+          if (unit) {
+            if (unit.meta) { delete unit.meta.boarded; delete unit.meta.boarded_in; }
+            unit.boarding_origin = null;
+          }
+        },
+        cleanupBoardingOnUnitDeath(game, unit) {
+          const pos = game.board.find(unit.id);
+          if (!pos) {
+            for (let r = 0; r < ROWS; r++) {
+              for (let c = 0; c < COLS; c++) {
+                const b = game.board.cell(r, c).building;
+                if (b && b.boarded_unit_id === unit.id) Effects.revertBoarding(b, unit);
+              }
+            }
+            return;
+          }
+          const b = game.board.cell(pos.r, pos.c).building;
+          if (b && b.boarded_unit_id === unit.id) Effects.revertBoarding(b, unit);
+        },
+        grantExtraAction(card, n = 1) {
+          if (!card || (card.category !== Category.UNIT && card.category !== Category.BUILDING)) return;
+          if (card.category === Category.BUILDING && card.building_type === BuildingType.STATUE) return;
+          card.extra_actions += n;
+          card.move_chances += n;
+          card.attack_chances += n;
+        },
+        resetRuntimeForTurn(card) {
+          if (card.category === Category.UNIT) {
+            card.move_chances = 1;
+            card.attack_chances = 1;
+          } else if (card.category === Category.BUILDING) {
+            card.move_chances = 0;
+            card.attack_chances = 0;
+          }
+          card.extra_actions = 0;
+          card.acted = false;
+          card.moved_this_turn = false;
+          card.attacked_this_turn = false;
+          // Timed buffs expire exactly once in processTurnEnd() at play end.
+        },
+        grantTimedBuff(target, stat, value, duration, currentTurn) {
+          if (!target || typeof target[stat] !== "number") return;
+          target[stat] += Number(value);
+          const buff = { stat, value: Number(value) };
+          if (duration === "this_turn") buff.expires_turn = currentTurn;
+          else {
+            const n = Number(duration);
+            if (Number.isFinite(n) && n > 0) { buff.start_turn = currentTurn; buff.duration_turns = n; }
+          }
+          target.meta.temp_buffs = target.meta.temp_buffs || [];
+          target.meta.temp_buffs.push(buff);
+        },
+        spendMove(card) {
+          if (card.move_chances > 0) card.move_chances -= 1;
+          card.moved_this_turn = true;
+          if (card.behavior === BehaviorType.ARCHER) {
+            card.acted = true;
+            card.attack_chances = 0;
+          }
+        },
+        spendAttack(card) {
+          if (card.attack_chances > 0) card.attack_chances -= 1;
+          card.attacked_this_turn = true;
+          if (card.behavior === BehaviorType.ARCHER) {
+            card.acted = true;
+            card.move_chances = 0;
+          }
+        },
+        moveCardToGrave(game, card, cause, killer = null) {
+          if (!card || !game.board.find(card.id)) return null;
+          if (isInvincible(card)) {
+            if (card.hp <= 0) card.hp = 1;
+            return null;
+          }
+          if (cause !== "combat" && card.meta?.immune_magic) {
+            game.log(`마법 면역: ${card.name}은 마법으로 파괴되지 않습니다.`);
+            if (card.hp <= 0) card.hp = 1;
+            return null;
+          }
+          const pos = game.board.find(card.id);
+          const cell = pos ? game.board.cell(pos.r, pos.c) : null;
+
+          if (card.category === Category.BUILDING && cell && cell.unit) {
+            const unit = cell.unit;
+            const removed = game.board.remove(card.id);
+            if (removed) {
+              if (removed.owner) game.players[removed.owner - 1].graveyard.push(removed);
+              game.emitEvent(cause === "combat" ? "KILLED" : "DESTROYED", { source: killer, target: removed, player: killer?.owner ?? null, data: { cause, coexist_collapse: true } });
+              if (cause === "combat") applySlaughter(game, removed, killer);
+              if (game.board.find(unit.id)) {
+                unit.hp = 0;
+                Effects.moveCardToGrave(game, unit, "coexist_collapse", killer);
+              }
+            }
+            if (cell && !cell.unit && !cell.building) cell.coexist_mode = null;
+            return removed;
+          }
+
+          if (card.category === Category.UNIT && cell && cell.building && cell.building.boarded_unit_id === card.id) {
+            Effects.cleanupBoardingOnUnitDeath(game, card);
+            game.emitEvent("BOARDING_NULLIFIED", { source: card, target: cell.building, player: card.owner, data: { cause } });
+          }
+
+          const removed = game.board.remove(card.id);
+          if (!removed) return null;
+          if (removed.owner) game.players[removed.owner - 1].graveyard.push(removed);
+          game.emitEvent(cause === "combat" ? "KILLED" : "DESTROYED", { source: killer, target: removed, player: killer?.owner ?? null, data: { cause } });
+
+          if (cause === "combat" && killer && killer.category === Category.UNIT && killer.behavior === BehaviorType.KNIGHT && killer.owner !== null) {
+            if (game.board.find(killer.id)) {
+              Effects.grantExtraAction(killer, 1);
+              game.log(`기사 처치 보상: ${killer.name} 추가 행동력+1`);
+            }
+          }
+
+          if (cause === "combat" && removed.meta?.trap_retaliation && killer && killer.category === Category.UNIT) {
+            if (game.board.find(killer.id)) {
+              game.log(`덫 발동: ${killer.name}은 마법 카드 파괴로 처리`);
+              killer.hp = 0;
+              Effects.moveCardToGrave(game, killer, "magic_trap", removed);
+            }
+          }
+
+          if (cause === "combat") applySlaughter(game, removed, killer);
+
+          if (cell && !cell.unit && !cell.building) {
+            cell.coexist_mode = null;
+            cell.locked = false;
+          }
+          return removed;
+        },
+      };
+
+      // ---------- Game State & Engine ----------
+      class CardChessGame {
+        constructor() {
+          this.board = new Board();
+          this.players = [];
+          this.currentIdx = 0;
+          this.turnNumber = 1;
+          this.phase = Phase.DRAW;
+          this.drawDoneThisTurn = false;
+          this.winner = null;
+          this.handlers = {};
+          this.eventQueue = [];
+          this.processingEvents = false;
+          this.view = {
+            selectedHandIndex: null,
+            selectedPos: null,
+            selectedSlot: null,
+            actionMode: null,
+            greenCells: new Set(),
+            redCells: new Set(),
+            targetMap: new Map(),
+          };
+          this.registerTriggers();
+        }
+
+        clearView() {
+          this.view.selectedHandIndex = null;
+          this.view.selectedPos = null;
+          this.view.selectedSlot = null;
+          this.view.actionMode = null;
+          this.view.greenCells.clear();
+          this.view.redCells.clear();
+          this.view.targetMap.clear();
+        }
+
+        on(type, fn) {
+          if (!this.handlers[type]) this.handlers[type] = [];
+          this.handlers[type].push(fn);
+        }
+
+        emitEvent(type, payload = {}) {
+          this.eventQueue.push({ type, ...payload });
+          if (this.processingEvents) return;
+          this.processingEvents = true;
+          try {
+            while (this.eventQueue.length > 0) {
+              const ev = this.eventQueue.shift();
+              for (const h of this.handlers[ev.type] || []) h(ev, this);
+              for (const h of this.handlers["*"] || []) h(ev, this);
+            }
+          } finally {
+            this.processingEvents = false;
+          }
+        }
+
+        registerTriggers() {
+          this.on("CARD_PLACED", (ev, game) => {
+            const card = ev.source;
+            if (!card) return;
+            if (card.name === "오크 전사") {
+              const pos = game.board.find(card.id);
+              if (!pos) return;
+              for (const [dr, dc] of DIR_ORTHO) {
+                const nr = pos.r + dr, nc = pos.c + dc;
+                if (!game.board.inBounds(nr, nc)) continue;
+                const ally = game.board.cell(nr, nc).unit;
+                if (ally && ally.owner === card.owner && ally.behavior === BehaviorType.WARRIOR) {
+                  Effects.grantTimedBuff(ally, "atk", 1, "this_turn", game.turnNumber);
+                  game.log(`트리거(배치시): ${card.name} -> ${ally.name} ATK+1`);
+                }
+              }
+            }
+          });
+          this.on("CARD_SUMMONED", (ev, game) => { if (ev.source) game.log(`트리거(소환시): ${ev.source.name}`); });
+          this.on("KILLED", (ev, game) => { if (ev.target) game.log(`트리거(처치시): ${ev.target.name}`); });
+          this.on("DESTROYED", (ev, game) => { if (ev.target) game.log(`트리거(파괴시): ${ev.target.name}`); });
+          this.on("SPELL_USED", (ev, game) => { if (ev.source) game.log(`트리거(효과시/마법사용): ${ev.source.name}`); });
+        }
+
+        log(msg) {
+          for (const line of String(msg).split("\n")) {
+            const div = document.createElement("div");
+            div.className = "log-line";
+            div.textContent = line;
+            dom.logBox.appendChild(div);
+          }
+          dom.logBox.scrollTop = dom.logBox.scrollHeight;
+        }
+
+        currentPlayer() {
+          return this.players[this.currentIdx];
+        }
+
+        startNew(p1Race, p2Race) {
+          _nextId = 1;
+          this.board = new Board();
+          this.players = [
+            { number: 1, race: p1Race, decks: buildDecks(p1Race, 1), hand: [], graveyard: [] },
+            { number: 2, race: p2Race, decks: buildDecks(p2Race, 2), hand: [], graveyard: [] },
+          ];
+          this.currentIdx = 0;
+          this.turnNumber = 1;
+          this.winner = null;
+          dom.logBox.innerHTML = "";
+          this.log(`게임 시작: P1 ${RACES[p1Race]} vs P2 ${RACES[p2Race]}`);
+          for (const p of this.players) {
+            for (const cat of ["unit", "building", "magic"]) {
+              if (p.decks[cat].length > 0) p.hand.push(p.decks[cat].pop());
+            }
+            this.log(`P${p.number} 시작 핸드 3장 지급`);
+          }
+          this.startTurn();
+        }
+
+        startTurn() {
+          if (this.winner !== null) return;
+          const p = this.currentPlayer();
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              const cell = this.board.cell(r, c);
+              if (cell.unit && cell.unit.owner === p.number) Effects.resetRuntimeForTurn(cell.unit);
+              if (cell.building && cell.building.owner === p.number) Effects.resetRuntimeForTurn(cell.building);
+            }
+          }
+          this.emitEvent("TURN_START", { player: p.number, data: { turn: this.turnNumber } });
+          this.phase = Phase.DRAW;
+          this.drawDoneThisTurn = false;
+          this.clearView();
+          const hasAnyDeck = ["unit", "building", "magic"].some((c) => p.decks[c].length > 0);
+          if (!hasAnyDeck) {
+            this.drawDoneThisTurn = true;
+            this.phase = Phase.PLAY;
+            this.log(`P${p.number}: 드로우 가능한 더미 없음`);
+            this.checkDrawExhaustion();
+          }
+          renderAll();
+        }
+
+        chooseDraw(cat) {
+          const p = this.currentPlayer();
+          if (this.phase !== Phase.DRAW || this.drawDoneThisTurn) {
+            this.log("드로우 페이즈가 아닙니다.");
+            return;
+          }
+          if (!p.decks[cat] || p.decks[cat].length === 0) {
+            this.log("더미가 비어 있습니다.");
+            return;
+          }
+          const card = p.decks[cat].pop();
+          p.hand.push(card);
+          this.drawDoneThisTurn = true;
+          this.phase = Phase.PLAY;
+          this.emitEvent("DRAW", { source: card, player: p.number, data: { category: cat } });
+          this.log(`P${p.number} 드로우: ${card.name} [${cat}]`);
+          renderAll();
+        }
+
+        flushUsed(source) {
+          const used = this.board.takeUsed();
+          for (const card of used) {
+            if (card.owner) this.players[card.owner - 1].graveyard.push(card);
+            this.emitEvent("CARD_USED", { source, target: card, player: card.owner, data: { cause: "used", name: card.name } });
+            this.log(`???: ${card.name} -> ?? (??)`);
+          }
+        }
+
+        place(handIndex, r, c) {
+          const p = this.currentPlayer();
+          if (this.phase !== Phase.PLAY) return [false, "플레이 페이즈가 아닙니다."];
+          const card = p.hand[handIndex];
+          if (!card) return [false, "핸드 카드가 없습니다."];
+          if (card.category === Category.MAGIC) return [false, "마법 카드는 마법 사용으로 처리하세요."];
+          const [ok, msg] = Rules.canPlace(this.board, card, r, c, p.number, false);
+          if (!ok) return [false, msg];
+          p.hand.splice(handIndex, 1);
+          card.owner = p.number;
+          Effects.resetRuntimeForTurn(card);
+          const [ok2, msg2] = this.board.place(card, r, c);
+          if (!ok2) {
+            p.hand.splice(handIndex, 0, card);
+            return [false, msg2];
+          }
+          card.turn_entered = this.turnNumber;
+          this.flushUsed(card);
+          if (msg2 === "merged") {
+            this.emitEvent("MERGED", { source: card, player: p.number, data: { r, c } });
+            this.emitEvent("CARD_SUMMONED", { source: card, player: p.number, data: { r, c, merged: true } });
+            return [true, `합체: ${card.name} -> (${r + 1},${c + 1})`];
+          }
+          if (msg2 === "synthesized") {
+            const cell = this.board.cell(r, c);
+            const result = card.category === Category.UNIT ? cell.unit : cell.building;
+            this.emitEvent("SYNTHESIZED", { source: card, target: result, player: p.number, data: { r, c } });
+            if (result) this.emitEvent("CARD_SUMMONED", { source: result, player: p.number, data: { r, c, by_synthesis: true } });
+            return [true, `합성: ${result ? result.name : card.name} -> (${r + 1},${c + 1})`];
+          }
+          if (msg2 === "boarded") {
+            const b = this.board.cell(r, c).building;
+            this.emitEvent("BOARDED", { source: card, target: b, player: p.number, data: { r, c } });
+            this.emitEvent("CARD_SUMMONED", { source: card, player: p.number, data: { r, c, boarded: true } });
+            return [true, `탑승: ${card.name} -> (${r + 1},${c + 1})`];
+          }
+          card.summoned = false;
+          this.emitEvent("CARD_PLACED", { source: card, player: p.number, data: { r, c } });
+          return [true, `배치: ${card.name} -> (${r + 1},${c + 1})`];
+        }
+
+        summonTargets(spellCard) {
+          const spec = spellCard.meta?.summon_as;
+          if (!spec || !spec.name) return [];
+          const temp = tmpl(spec.name, spec.category, spec.race, spec);
+          temp.owner = this.currentPlayer().number;
+          const out = [];
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              const [ok] = Rules.canPlace(this.board, temp, r, c, temp.owner, true);
+              if (ok) out.push([r, c]);
+            }
+          }
+          return out;
+        }
+
+        summon(handIndex, r, c) {
+          const p = this.currentPlayer();
+          if (this.phase !== Phase.PLAY) return [false, "플레이 페이즈가 아닙니다."];
+          const spellCard = p.hand[handIndex];
+          if (!spellCard || spellCard.category !== Category.MAGIC || spellCard.meta?.magic_type !== "summon") {
+            return [false, "소환 마법 카드가 아닙니다."];
+          }
+          const valid = this.summonTargets(spellCard).some(([rr, cc]) => rr === r && cc === c);
+          if (!valid) return [false, "소환할 수 없는 칸입니다."];
+          const spec = spellCard.meta.summon_as;
+          const summoned = makeInstance(tmpl(spec.name, spec.category, spec.race, spec), p.number);
+          summoned.summoned = true;
+          summoned.turn_entered = this.turnNumber;
+          Effects.resetRuntimeForTurn(summoned);
+          const [ok, msg] = this.board.place(summoned, r, c);
+          if (!ok) return [false, msg];
+          p.hand.splice(handIndex, 1);
+          p.graveyard.push(spellCard);
+          this.flushUsed(summoned);
+          this.emitEvent("SPELL_USED", { source: spellCard, target: summoned, player: p.number, data: { spell: "summon" } });
+          this.emitEvent("CARD_SUMMONED", { source: summoned, player: p.number, data: { r, c, by: spellCard.id } });
+          return [true, `소환: ${summoned.name} -> (${r + 1},${c + 1}) (마법 사용됨: ${spellCard.name})`];
+        }
+
+        move(sr, sc, slot, r, c) {
+          const p = this.currentPlayer();
+          if (this.phase !== Phase.PLAY) return [false, "플레이 페이즈가 아닙니다."];
+          const src = this.board.cell(sr, sc);
+          const card = src[slot];
+          if (!card || card.owner !== p.number) return [false, "아군 카드가 아닙니다."];
+          if (card.category === Category.BUILDING && !hasBuildingAct(card)) return [false, "? ??? ???? ?? ??? ? ????."];
+          if (slot === "unit" && isCoexistPair(src)) {
+            if (src.coexist_mode === "boarding" || src.building.boarded_unit_id === src.unit.id) {
+              return [false, "탑승 유닛은 개별 이동할 수 없습니다. 하차를 사용하세요."];
+            }
+            return [false, "공존 중 유닛은 개별 이동할 수 없습니다."];
+          }
+          const valid = Rules.moveTargets(this.board, sr, sc, p.number, slot).some(([rr, cc]) => rr === r && cc === c);
+          if (!valid) return [false, "이동할 수 없는 칸입니다."];
+          const dst = this.board.cell(r, c);
+          if (slot === "building" && isCoexistPair(src)) {
+            if (dst.unit || dst.building) return [false, "공존체는 빈 칸으로만 이동할 수 있습니다."];
+            dst.building = src.building;
+            dst.unit = src.unit;
+            dst.coexist_mode = src.coexist_mode;
+            src.building = null;
+            src.unit = null;
+            src.coexist_mode = null;
+            Effects.spendMove(card);
+            this.emitEvent("MOVED", { source: card, player: p.number, data: { from: [sr, sc], to: [r, c], coexist: true } });
+            return [true, `이동: ${card.name} 공존체 (${sr + 1},${sc + 1})->(${r + 1},${c + 1})`];
+          }
+          src[slot] = null;
+          dst[slot] = card;
+          if (!src.unit && !src.building) src.coexist_mode = null;
+          if (dst.unit && dst.building) {
+            if (dst.building.meta?.coexist_mode === "boarding" || dst.unit.meta?.coexist_mode === "boarding") {
+              dst.coexist_mode = "boarding";
+              this.board.applyBoarding(dst.building, dst.unit);
+              this.emitEvent("BOARDED", { source: dst.unit, target: dst.building, player: p.number, data: { r, c, by_move: true } });
+            } else {
+              dst.coexist_mode = dst.coexist_mode || dst.building.meta?.coexist_mode || "housing";
+            }
+          }
+          Effects.spendMove(card);
+          this.emitEvent("MOVED", { source: card, player: p.number, data: { from: [sr, sc], to: [r, c] } });
+          return [true, `이동: ${card.name} (${sr + 1},${sc + 1})->(${r + 1},${c + 1})`];
+        }
+
+        unboard(r, c, toR, toC) {
+          const p = this.currentPlayer();
+          if (this.phase !== Phase.PLAY) return [false, "플레이 페이즈가 아닙니다."];
+          const src = this.board.cell(r, c);
+          if (!src.unit || !src.building) return [false, "공존 중인 유닛이 없습니다."];
+          if (src.unit.owner !== p.number && src.building.owner !== p.number) return [false, "아군 공존체가 아닙니다."];
+          const building = src.building;
+          const [ok, msg, unit] = this.board.unboard(r, c, toR, toC);
+          if (!ok) return [false, msg];
+          this.emitEvent("UNBOARDED", { source: unit, target: building, player: p.number, data: { from: [r, c], to: [toR, toC] } });
+          return [true, `하차: ${unit.name} (${r + 1},${c + 1})->(${toR + 1},${toC + 1})`];
+        }
+
+        applyDamageToTarget(attacker, target, spend = true) {
+          const logs = [];
+          const beforeHp = target.hp;
+          const beforeDef = target.defense;
+          const res = Effects.damageCombat(target, attacker.atk);
+          if (attacker.atk <= 0) {
+            logs.push(`전투 피해 없음: ${attacker.name} ATK 0`);
+          } else if (immuneCombatDamage(target)) {
+            logs.push(`전투 피해 무효: ${target.name}은 전투 피해를 받지 않음`);
+          } else {
+            const parts = [];
+            if (res.defense_damage > 0) parts.push(`DEF ${beforeDef}->${target.defense}`);
+            if (res.hp_damage > 0 || res.defense_damage === 0) parts.push(`HP ${beforeHp}->${Math.max(0, target.hp)}`);
+            logs.push(`전투 피해: ${target.name} ${parts.join(" , ")} (DEF -${res.defense_damage}, HP -${res.hp_damage})`);
+          }
+          if (spend) Effects.spendAttack(attacker);
+          this.emitEvent("ATTACK_DECLARED", { source: attacker, target, player: attacker.owner });
+          this.emitEvent("DAMAGE_DEALT", { source: attacker, target, player: attacker.owner, data: { ...res, kind: "combat" } });
+          if (Effects.isDead(target) && this.board.find(target.id)) {
+            Effects.moveCardToGrave(this, target, "combat", attacker);
+            logs.push(`처치: ${target.name}`);
+          }
+          if (Effects.isDead(attacker) && this.board.find(attacker.id)) {
+            Effects.moveCardToGrave(this, attacker, "effect", target);
+            logs.push(`파괴: ${attacker.name}`);
+          }
+          return logs;
+        }
+
+        attack(sr, sc, slot, r, c, targetId = null) {
+          const p = this.currentPlayer();
+          if (this.phase !== Phase.PLAY) return [false, "플레이 페이즈가 아닙니다."];
+          const attacker = this.board.cell(sr, sc)[slot];
+          if (!attacker || attacker.owner !== p.number) return [false, "아군 카드가 아닙니다."];
+          if (attacker.category === Category.BUILDING && !hasBuildingAct(attacker)) return [false, "? ??? ???? ?? ??? ? ????."];
+          const valid = Rules.attackTargets(this.board, sr, sc, p.number).some(([rr, cc]) => rr === r && cc === c);
+          if (!valid) return [false, "공격할 수 없는 칸입니다."];
+          const targetCell = this.board.cell(r, c);
+          const isSnipe = Boolean(attacker.meta?.snipe);
+          const isPierce = Boolean(attacker.meta?.pierce);
+
+          if (isPierce) {
+            const victims = Rules.collectPierceTargets(this.board, sr, sc, p.number);
+            if (victims.length === 0) return [false, "관통 대상이 없습니다."];
+            Effects.spendAttack(attacker);
+            const logs = [`관통 공격: ${attacker.name}`];
+            for (const t of victims) {
+              if (!this.board.find(t.id)) continue;
+              logs.push(...this.applyDamageToTarget(attacker, t, false));
+            }
+            return [true, logs.join("\n")];
+          }
+
+          let candidates = [targetCell.unit, targetCell.building].filter((t) => t && t.owner !== p.number);
+          if (candidates.length === 0) return [false, "적 대상이 없습니다."];
+          let protectedUnit = null;
+          if (!isSnipe && targetCell.unit && targetCell.building && ["housing", "boarding", "special"].includes(targetCell.coexist_mode)) {
+            protectedUnit = targetCell.unit;
+            candidates = candidates.filter((t) => t !== protectedUnit);
+          }
+          let target = null;
+          if (targetId !== null) {
+            if (protectedUnit && targetId === protectedUnit.id) return [false, "공존 유닛은 저격/특수효과로만 지정할 수 있습니다."];
+            target = candidates.find((cand) => cand.id === targetId) || null;
+          }
+          if (!target) {
+            if (isSnipe) {
+              const snipeables = candidates.filter((t) => Rules.canSnipeTarget(attacker, t));
+              if (snipeables.length === 1) target = snipeables[0];
+              else if (snipeables.length > 1) return [false, "저격 대상 선택 필요"];
+            }
+            if (!target) {
+              target = candidates.find((cand) => Rules.isAttackTargetable(attacker, cand)) || null;
+            }
+          }
+          if (!target) return [false, "대상을 지정할 수 없습니다."];
+          if (isSnipe && !Rules.canSnipeTarget(attacker, target)) return [false, "저격 불가 대상입니다."];
+          if (!isSnipe && !Rules.isAttackTargetable(attacker, target)) return [false, "공격 대상이 아닙니다."];
+
+          const logs = this.applyDamageToTarget(attacker, target, true);
+          return [true, [`공격: ${attacker.name} -> ${target.name}`, ...logs].join("\n")];
+        }
+
+        useMagic(handIndex, targetCardId) {
+          const p = this.currentPlayer();
+          if (this.phase !== Phase.PLAY) return [false, "플레이 페이즈가 아닙니다."];
+          const spellCard = p.hand[handIndex];
+          if (!spellCard || spellCard.category !== Category.MAGIC) return [false, "마법 카드가 아닙니다."];
+          if (spellCard.meta?.magic_type === "summon") return [false, "소환 마법은 빈 칸을 대상으로 사용하세요."];
+          const allowed = new Set(Rules.magicTargets(this, spellCard, p.number).map((x) => x.id));
+          if (!allowed.has(targetCardId)) return [false, "유효한 대상이 아닙니다."];
+          const found = this.board.find(targetCardId);
+          if (!found) return [false, "대상을 찾을 수 없습니다."];
+          const target = found.card;
+          const spell = spellCard.meta?.spell;
+          const val = Number(spellCard.meta?.spell_value || 0);
+          const logs = [`마법 사용: ${spellCard.name} -> ${target.name}`];
+
+          if (spell === "heal_hp") {
+            if (!isHealable(target)) return [false, "이미 최대 HP인 카드는 지정 치유 대상이 아닙니다."];
+            const healed = Effects.healHp(target, val);
+            logs.push(`HP 회복: ${target.name} +${healed} (현재 ${target.hp}/${target.max_hp}, DEF ${target.defense} 영향 없음)`);
+          } else if (spell === "heal_area" || spell === "heal_field" || spell === "heal_race") {
+            const healed = [], skipped = [];
+            for (const cand of healCandidates(this, spell, target, p.number)) {
+              if (cand.hp >= cand.max_hp) { skipped.push(cand.name); continue; }
+              const amount = Effects.healHp(cand, val);
+              if (amount > 0) healed.push(`${cand.name}+${amount}`);
+            }
+            const label = { heal_area: "광역 치유", heal_field: "필드 치유", heal_race: "종족 치유" }[spell];
+            logs.push(`${label}: ${healed.join(", ") || "회복 없음"}`);
+            if (skipped.length) logs.push(`최대 HP로 회복 불가(over heal 없음): ${skipped.join(", ")}`);
+          } else if (spell === "damage_hp") {
+            if (target.meta?.immune_magic || isInvincible(target)) {
+              logs.push(`무효: ${target.name}은 마법 피해/파괴에 면역`);
+            } else {
+              const dealt = Effects.damageHp(target, val);
+              logs.push(`효과 피해(DEF 무시): ${target.name} -${dealt} (현재 HP ${Math.max(0, target.hp)})`);
+              if (Effects.isDead(target) && this.board.find(target.id)) {
+                Effects.moveCardToGrave(this, target, "effect", null);
+                logs.push(`파괴: ${target.name} (효과로 HP 0)`);
+              }
+            }
+          } else if (spell === "buff_atk") {
+            const duration = spellCard.meta?.duration || "this_turn";
+            Effects.grantTimedBuff(target, "atk", val, duration, this.turnNumber);
+            logs.push(`ATK ??: ${target.name} +${val} (?? ATK ${target.atk})`);
+          } else if (spell === "buff_def") {
+            const duration = spellCard.meta?.duration || "this_turn";
+            Effects.grantTimedBuff(target, "defense", val, duration, this.turnNumber);
+            target.max_defense = Math.max(target.max_defense, target.defense);
+            logs.push(`DEF ??: ${target.name} +${val} (?? DEF ${target.defense})`);
+          } else if (spell === "race_buff") {
+            const race = spellCard.meta?.target_race || spellCard.meta?.race || p.race;
+            const stat = spellCard.meta?.stat || "defense";
+            const duration = spellCard.meta?.duration || "this_turn";
+            const affected = [];
+            for (let r = 0; r < ROWS; r++) for (let cc = 0; cc < COLS; cc++) {
+              const cell = this.board.cell(r, cc);
+              for (const cand of [cell.unit, cell.building]) {
+                if (factionMatches(cand, race, p.number)) {
+                  Effects.grantTimedBuff(cand, stat, val, duration, this.turnNumber);
+                  affected.push(cand.name);
+                }
+              }
+            }
+            logs.push(`?? ??(${race}): ${affected.join(", ") || "?? ??"} ${stat}+${val}`);
+          } else if (spell === "extra_action") {
+            Effects.grantExtraAction(target, val);
+            logs.push(`추가 행동력: ${target.name} +${val} (이동/공격 기회 +${val})`);
+          } else if (spell === "grant_keyword") {
+            const kw = spellCard.meta?.keyword;
+            if (kw) {
+              if (!target.keywords.includes(kw)) target.keywords.push(kw);
+              target.meta[kw] = true;
+              logs.push(`키워드 부여: ${target.name} <- ${kw}`);
+            }
+          } else {
+            return [false, `미구현 마법 효과: ${spell}`];
+          }
+
+          this.emitEvent("SPELL_USED", { source: spellCard, target, player: p.number, data: { spell } });
+          p.hand.splice(handIndex, 1);
+          p.graveyard.push(spellCard);
+          logs.push(`마법 카드 사용됨: ${spellCard.name} -> 묘지`);
+          return [true, logs.join("\n")];
+        }
+
+        processTurnEnd() {
+          const p = this.currentPlayer();
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              const cell = this.board.cell(r, c);
+              for (const card of [cell.unit, cell.building]) {
+                if (!card || card.owner !== p.number) continue;
+                card.move_chances = 0;
+                card.attack_chances = 0;
+                card.extra_actions = 0;
+                const rem = [];
+                for (const b of card.meta?.temp_buffs || []) {
+                  const exp = b.expires_turn, start = b.start_turn, n = b.duration_turns;
+                  let expired = false;
+                  if (exp !== null && exp !== undefined) expired = this.turnNumber >= Number(exp);
+                  else if (start !== null && start !== undefined && n !== null && n !== undefined) expired = !withinNTurns(this.turnNumber + 1, Number(start), Number(n));
+                  if (expired) {
+                    if (b.stat && typeof card[b.stat] === "number") card[b.stat] -= Number(b.value || 0);
+                    continue;
+                  }
+                  rem.push(b);
+                }
+                if (card.meta) card.meta.temp_buffs = rem;
+              }
+            }
+          }
+          this.emitEvent("PHASE_END", { player: p.number, data: { phase: "play" } });
+          this.log(`P${p.number} ??? ??: ??? ??/?? ?? ??/?? ?? ??`);
+          const nextTurn = this.turnNumber + 1;
+          this.currentIdx = activePlayerNumber(nextTurn) - 1;
+          this.turnNumber = nextTurn;
+          if (!isPlayerTurn(this.turnNumber, this.currentPlayer().number)) throw new Error("turn/player out of sync");
+          this.phase = Phase.DRAW;
+          return p.number;
+        }
+
+        endTurn() {
+          if (this.winner !== null) return;
+          const p = this.currentPlayer();
+          if (this.phase === Phase.DRAW) {
+            const hasDeck = ["unit", "building", "magic"].some((c) => p.decks[c].length > 0);
+            if (!this.drawDoneThisTurn && hasDeck) {
+              this.log("??? ???: ??? ??? ??????.");
+              return;
+            }
+            this.checkDrawExhaustion();
+            if (this.winner !== null) return;
+            this.phase = Phase.PLAY;
+          }
+          this.processTurnEnd();
+          this.startTurn();
+        }
+
+        checkWin() {
+          const c1 = this.board.countOwned(1);
+          const c2 = this.board.countOwned(2);
+          let w = null;
+          if (c1 >= 9 && c2 >= 9) w = 0;
+          else if (c1 >= 9) w = 1;
+          else if (c2 >= 9) w = 2;
+          if (w === null) return;
+          this.winner = w;
+          showWinModal(w === 0 ? `무승부 (${c1}:${c2})` : `P${w} (${RACES[this.players[w - 1].race]}) 승리! (점령 ${c1}:${c2})`);
+        }
+
+        checkDrawExhaustion() {
+          const anyDeck = this.players.some((p) => ["unit", "building", "magic"].some((c) => p.decks[c].length > 0));
+          if (anyDeck) return;
+          const c1 = this.board.countOwned(1);
+          const c2 = this.board.countOwned(2);
+          const w = c1 === c2 ? 0 : (c1 > c2 ? 1 : 2);
+          this.winner = w;
+          if (w === 0) {
+            this.log(`드로우 소진: 점령 ${c1}:${c2} 무승부`);
+            showWinModal(`드로우 소진: 무승부 (${c1}:${c2})`);
+          } else {
+            this.log(`드로우 소진: 점령 ${c1}:${c2} P${w} 승리`);
+            showWinModal(`드로우 소진: P${w} 승리 (점령 ${c1}:${c2})`);
+          }
+        }
+      }
+
+      // ---------- DOM & UI ----------
+      const dom = {
+        statusText: document.getElementById("statusText"),
+        p1Score: document.getElementById("p1Score"),
+        p2Score: document.getElementById("p2Score"),
+        boardGrid: document.getElementById("boardGrid"),
+        drawUnit: document.getElementById("drawUnit"),
+        drawBuilding: document.getElementById("drawBuilding"),
+        drawMagic: document.getElementById("drawMagic"),
+        handStrip: document.getElementById("handStrip"),
+        handCount: document.getElementById("handCount"),
+        detailBox: document.getElementById("detailBox"),
+        logBox: document.getElementById("logBox"),
+        btnPlace: document.getElementById("btnPlace"),
+        btnMove: document.getElementById("btnMove"),
+        btnAttack: document.getElementById("btnAttack"),
+        btnMagic: document.getElementById("btnMagic"),
+        btnUnboard: document.getElementById("btnUnboard"),
+        btnEndTurn: document.getElementById("btnEndTurn"),
+        btnCancel: document.getElementById("btnCancel"),
+        btnNewGame: document.getElementById("btnNewGame"),
+        setupModal: document.getElementById("setupModal"),
+        p1RaceGroup: document.getElementById("p1RaceGroup"),
+        p2RaceGroup: document.getElementById("p2RaceGroup"),
+        btnStartGame: document.getElementById("btnStartGame"),
+        targetModal: document.getElementById("targetModal"),
+        targetModalTitle: document.getElementById("targetModalTitle"),
+        targetModalDesc: document.getElementById("targetModalDesc"),
+        targetList: document.getElementById("targetList"),
+        btnCancelTarget: document.getElementById("btnCancelTarget"),
+        winModal: document.getElementById("winModal"),
+        winModalDesc: document.getElementById("winModalDesc"),
+        btnPlayAgain: document.getElementById("btnPlayAgain"),
+      };
+
+      const game = new CardChessGame();
+      let selectedDetailCard = null;
+      let p1RacePick = "orc";
+      let p2RacePick = "human";
+
+      function showDetail(card) {
+        selectedDetailCard = card || null;
+        if (!card) {
+          dom.detailBox.textContent =
+            "카드를 클릭하면 상세가 표시됩니다.\n우클릭 / Esc / 빈칸: 선택 취소\n공존 칸: 저격/특수효과로 유닛 직접 지정 가능";
+          return;
+        }
+        const lines = [`이름: ${card.name}  |  종류: ${card.category}  |  ID: ${card.id}`];
+        if (card.category === Category.UNIT || card.category === Category.BUILDING) {
+          lines.push(`ATK: ${card.atk}  /  HP: ${card.hp}/${card.max_hp}  /  DEF: ${card.defense}/${card.max_defense}`);
+          lines.push(`고유: ATK ${innateStat(card,"atk")}  /  HP ${innateStat(card,"hp")}  /  DEF ${innateStat(card,"defense")}`);
+          if (card.category === Category.UNIT) {
+            lines.push(`이동기회: ${card.move_chances}  /  공격기회: ${card.attack_chances}${card.extra_actions ? `  /  추가행동력: ${card.extra_actions}` : ""}`);
+          } else if (card.extra_actions) {
+            lines.push(`이동기회: ${card.move_chances}  /  공격기회: ${card.attack_chances}  /  추가행동력: ${card.extra_actions}`);
+          }
+          if (card.behavior) lines.push(`행동: ${card.behavior}`);
+          if (card.building_type) lines.push(`건물: ${card.building_type}`);
+        } else {
+          lines.push(`마법종류: ${card.meta?.magic_type || "normal"}`);
+        }
+        lines.push(`종족: ${RACES[card.race] || card.race}${card.owner ? `  |  소유자: P${card.owner}` : ""}`);
+        lines.push(`효과: ${card.effect || "-"}`);
+        const pos = game.board.find(card.id);
+        if (pos) {
+          const cell = game.board.cell(pos.r, pos.c);
+          if (cell.unit && cell.building) {
+            lines.push(`공존(${cell.coexist_mode || "housing"}): 건물=${cell.building.name}, 유닛=${cell.unit.name}`);
+          }
+        }
+        dom.detailBox.textContent = lines.join("\n");
+      }
+
+      function showWinModal(desc) {
+        dom.winModalDesc.textContent = desc;
+        dom.winModal.classList.remove("hidden");
+      }
+
+      function askTargetModal(title, desc, options) {
+        return new Promise((resolve) => {
+          dom.targetModalTitle.textContent = title;
+          dom.targetModalDesc.textContent = desc;
+          dom.targetList.innerHTML = "";
+          const close = (val) => {
+            dom.targetModal.classList.add("hidden");
+            resolve(val);
+          };
+          for (const opt of options) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.textContent = opt.label;
+            btn.onclick = () => close(opt.id);
+            dom.targetList.appendChild(btn);
+          }
+          dom.btnCancelTarget.onclick = () => close(null);
+          dom.targetModal.classList.remove("hidden");
+        });
+      }
+
+      function renderAll() {
+        if (game.players.length < 2) return;
+        const p = game.currentPlayer();
+        const phaseLabel = game.phase === Phase.DRAW
+          ? "드로우 페이즈 - 더미 선택"
+          : (game.drawDoneThisTurn ? "플레이 페이즈" : "플레이 페이즈");
+        dom.statusText.textContent = `Turn ${game.turnNumber} | P${p.number} (${RACES[p.race]}) | ${phaseLabel}`;
+        dom.p1Score.textContent = `P1 점령: ${game.board.countOwned(1)}/9`;
+        dom.p2Score.textContent = `P2 점령: ${game.board.countOwned(2)}/9`;
+
+        // Draw buttons
+        const drawBtns = [
+          [dom.drawUnit, "unit", "유닛"],
+          [dom.drawBuilding, "building", "건물"],
+          [dom.drawMagic, "magic", "마법"],
+        ];
+        for (const [btn, cat, label] of drawBtns) {
+          const n = p.decks[cat].length;
+          btn.textContent = `${label} 더미 (${n})`;
+          btn.disabled = !(game.phase === Phase.DRAW && !game.drawDoneThisTurn && n > 0 && game.winner === null);
+        }
+
+        // Mode highlight
+        const modeMap = {
+          place: dom.btnPlace,
+          move: dom.btnMove,
+          attack: dom.btnAttack,
+          magic: dom.btnMagic,
+          summon: dom.btnMagic,
+          unboard: dom.btnUnboard,
+        };
+        for (const btn of [dom.btnPlace, dom.btnMove, dom.btnAttack, dom.btnMagic, dom.btnUnboard]) {
+          btn.classList.remove("active-mode");
+        }
+        if (game.view.actionMode && modeMap[game.view.actionMode]) {
+          modeMap[game.view.actionMode].classList.add("active-mode");
+        }
+
+        renderBoard();
+        renderHand();
+      }
+
+      function renderBoard() {
+        dom.boardGrid.innerHTML = "";
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const key = `${r},${c}`;
+            const cellObj = game.board.cell(r, c);
+            const div = document.createElement("div");
+            div.className = "cell";
+            if (game.view.selectedPos && game.view.selectedPos[0] === r && game.view.selectedPos[1] === c) {
+              div.classList.add("selected");
+            }
+            if (game.view.greenCells.has(key)) div.classList.add("green");
+            if (game.view.redCells.has(key)) div.classList.add("red");
+
+            const coord = document.createElement("div");
+            coord.className = "cell-coord";
+            coord.innerHTML = `<span>${r + 1},${c + 1}</span>` +
+              (r === 0 ? '<span class="row-tag">P2 1행</span>' : (r === 3 ? '<span class="row-tag">P1 1행</span>' : ""));
+            div.appendChild(coord);
+
+            if (cellObj.building) {
+              const b = cellObj.building;
+              const box = document.createElement("div");
+              box.className = `slot-box slot-building p${b.owner}`;
+              const coexist = cellObj.unit ? `<span class="coexist-tag">[공존]</span>` : "";
+              box.innerHTML = `
+                <div class="slot-name">B${b.owner}: ${b.name} ${coexist}</div>
+                <div class="slot-stats"><span>ATK ${b.atk}</span><span>HP ${b.hp}/${b.max_hp}</span><span>DEF ${b.defense}</span></div>
+              `;
+              div.appendChild(box);
+            }
+
+            if (cellObj.unit) {
+              const u = cellObj.unit;
+              const box = document.createElement("div");
+              box.className = `slot-box slot-unit p${u.owner}`;
+              box.innerHTML = `
+                <div class="slot-name">${cellObj.building ? "└ " : ""}U${u.owner}: ${u.name}</div>
+                <div class="slot-stats"><span>ATK ${u.atk}</span><span>HP ${u.hp}/${u.max_hp}</span><span>DEF ${u.defense}</span></div>
+              `;
+              div.appendChild(box);
+            }
+
+            div.addEventListener("click", () => onBoardClick(r, c));
+            div.addEventListener("contextmenu", (e) => {
+              e.preventDefault();
+              cancelSelection();
+            });
+            dom.boardGrid.appendChild(div);
+          }
+        }
+      }
+
+      function renderHand() {
+        const p = game.currentPlayer();
+        dom.handStrip.innerHTML = "";
+        dom.handCount.textContent = `${p.hand.length}장`;
+        if (p.hand.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "hand-empty";
+          empty.textContent = "핸드 없음";
+          dom.handStrip.appendChild(empty);
+          return;
+        }
+        p.hand.forEach((card, i) => {
+          const el = document.createElement("div");
+          el.className = "hand-card" + (i === game.view.selectedHandIndex ? " selected" : "");
+          const catLabel = card.category === Category.UNIT ? "유닛" : (card.category === Category.BUILDING ? "건물" : "마법");
+          const statText = (card.category === Category.UNIT || card.category === Category.BUILDING)
+            ? `ATK ${card.atk}  HP ${card.hp}  DEF ${card.defense}`
+            : (card.meta?.magic_type === "summon" ? "소환 마법" : "일반 마법");
+          el.innerHTML = `
+            <div class="hc-name">${card.name}</div>
+            <div class="hc-cat">${catLabel} · ${RACES[card.race] || card.race}</div>
+            <div class="hc-stat">${statText}</div>
+          `;
+          el.addEventListener("click", () => onHandClick(i));
+          dom.handStrip.appendChild(el);
+        });
+      }
+
+      // ---------- Interaction Handlers ----------
+      function cancelSelection(doLog = true) {
+        game.clearView();
+        if (doLog && game.players.length > 0) game.log("선택 취소");
+        renderAll();
+      }
+
+      function previewPlace(card) {
+        const p = game.currentPlayer();
+        game.view.actionMode = "place";
+        game.view.greenCells.clear();
+        const fr = Rules.frontRow(p.number);
+        for (let c = 0; c < COLS; c++) {
+          const [ok] = Rules.canPlace(game.board, card, fr, c, p.number, false);
+          if (ok) game.view.greenCells.add(`${fr},${c}`);
+        }
+      }
+
+      function previewMagic(card) {
+        const p = game.currentPlayer();
+        const mt = card.meta?.magic_type || "normal";
+        game.view.greenCells.clear();
+        game.view.targetMap.clear();
+        if (mt === "summon") {
+          game.view.actionMode = "summon";
+          for (const [r, c] of game.summonTargets(card)) {
+            game.view.greenCells.add(`${r},${c}`);
+          }
+        } else {
+          game.view.actionMode = "magic";
+          for (const t of Rules.magicTargets(game, card, p.number)) {
+            const key = `${t.r},${t.c}`;
+            game.view.greenCells.add(key);
+            if (!game.view.targetMap.has(key)) game.view.targetMap.set(key, []);
+            game.view.targetMap.get(key).push(t.id);
+          }
+        }
+      }
+
+      function onHandClick(idx) {
+        if (game.winner !== null) return;
+        const p = game.currentPlayer();
+        game.clearView();
+        game.view.selectedHandIndex = idx;
+        const card = p.hand[idx];
+        showDetail(card);
+        if (game.phase === Phase.PLAY) {
+          if (card.category === Category.MAGIC) previewMagic(card);
+          else previewPlace(card);
+        }
+        renderAll();
+      }
+
+      function selectBoardCard(r, c) {
+        const p = game.currentPlayer();
+        const cell = game.board.cell(r, c);
+        let card = null, slot = null;
+        if (cell.unit && cell.unit.owner === p.number) { card = cell.unit; slot = "unit"; }
+        else if (cell.building && cell.building.owner === p.number) { card = cell.building; slot = "building"; }
+        if (!card) {
+          showDetail(cell.unit || cell.building);
+          game.clearView();
+          renderAll();
+          return;
+        }
+        game.clearView();
+        game.view.selectedPos = [r, c];
+        game.view.selectedSlot = slot;
+        game.view.actionMode = "board";
+        for (const [mr, mc] of Rules.moveTargets(game.board, r, c, p.number, game.view.selectedSlot)) {
+          game.view.greenCells.add(`${mr},${mc}`);
+        }
+        for (const [ar, ac] of Rules.attackTargets(game.board, r, c, p.number)) {
+          game.view.redCells.add(`${ar},${ac}`);
+        }
+        showDetail(card);
+        renderAll();
+      }
+
+      async function onBoardClick(r, c) {
+        if (game.winner !== null) return;
+        if (game.phase === Phase.DRAW) {
+          game.log("드로우 페이즈: 상단 유닛/건물/마법 더미를 선택하세요.");
+          return;
+        }
+        const mode = game.view.actionMode;
+        const key = `${r},${c}`;
+        const p = game.currentPlayer();
+
+        if (mode === "place") {
+          const idx = game.view.selectedHandIndex;
+          if (idx === null) return;
+          const [ok, msg] = game.place(idx, r, c);
+          game.log(msg);
+          if (ok) { game.clearView(); game.checkWin(); }
+          renderAll();
+          return;
+        }
+        if (mode === "summon") {
+          const idx = game.view.selectedHandIndex;
+          if (idx === null) return;
+          const [ok, msg] = game.summon(idx, r, c);
+          game.log(msg);
+          if (ok) { game.clearView(); game.checkWin(); }
+          renderAll();
+          return;
+        }
+        if (mode === "magic") {
+          const idx = game.view.selectedHandIndex;
+          if (idx === null) return;
+          const ids = game.view.targetMap.get(key) || [];
+          if (ids.length === 0) {
+            game.log("유효한 마법 대상이 아닙니다.");
+            return;
+          }
+          let targetId = ids[0];
+          if (ids.length > 1) {
+            const cell = game.board.cell(r, c);
+            const opts = [cell.unit, cell.building]
+              .filter((t) => t && ids.includes(t.id))
+              .map((t) => ({ id: t.id, label: `${t.name} (${t.category === "unit" ? "유닛" : "건물"}, HP ${t.hp}/${t.max_hp})` }));
+            if (opts.length > 1) {
+              targetId = await askTargetModal("마법 대상 선택", "공존 칸에서 마법을 적용할 대상을 선택하세요.", opts);
+              if (targetId === null) { game.log("마법 대상 선택 취소"); return; }
+            }
+          }
+          const [ok, msg] = game.useMagic(idx, targetId);
+          game.log(msg);
+          if (ok) { game.clearView(); game.checkWin(); }
+          renderAll();
+          return;
+        }
+        if (mode === "move") {
+          if (!game.view.selectedPos) {
+            selectBoardCard(r, c);
+            if (game.view.selectedPos) {
+              game.view.actionMode = "move";
+              game.view.redCells.clear();
+              renderAll();
+            }
+            return;
+          }
+          if (!game.view.greenCells.has(key)) {
+            const cell = game.board.cell(r, c);
+            if ((cell.unit && cell.unit.owner === p.number) || (cell.building && cell.building.owner === p.number)) {
+              selectBoardCard(r, c);
+              game.view.actionMode = "move";
+              game.view.redCells.clear();
+              renderAll();
+              return;
+            }
+            game.log("초록 칸만 이동 가능합니다.");
+            return;
+          }
+          doMoveFromSelected(r, c);
+          return;
+        }
+        if (mode === "attack") {
+          if (!game.view.selectedPos) {
+            selectBoardCard(r, c);
+            if (game.view.selectedPos) {
+              game.view.actionMode = "attack";
+              game.view.greenCells.clear();
+              renderAll();
+            }
+            return;
+          }
+          if (!game.view.redCells.has(key)) {
+            const cell = game.board.cell(r, c);
+            if ((cell.unit && cell.unit.owner === p.number) || (cell.building && cell.building.owner === p.number)) {
+              selectBoardCard(r, c);
+              game.view.actionMode = "attack";
+              game.view.greenCells.clear();
+              renderAll();
+              return;
+            }
+            game.log("빨간 칸만 공격 가능합니다.");
+            return;
+          }
+          await doAttackFromSelected(r, c);
+          return;
+        }
+        if (mode === "unboard") {
+          if (!game.view.selectedPos) return;
+          if (!game.view.greenCells.has(key)) {
+            game.log("하차할 수 없는 칸입니다.");
+            return;
+          }
+          const [sr, sc] = game.view.selectedPos;
+          const [ok, msg] = game.unboard(sr, sc, r, c);
+          game.log(msg);
+          if (ok) { game.clearView(); game.checkWin(); }
+          renderAll();
+          return;
+        }
+        if (mode === "board" && game.view.selectedPos) {
+          if (game.view.redCells.has(key)) { await doAttackFromSelected(r, c); return; }
+          if (game.view.greenCells.has(key)) { doMoveFromSelected(r, c); return; }
+          const cell = game.board.cell(r, c);
+          const own = (cell.unit && cell.unit.owner === p.number) || (cell.building && cell.building.owner === p.number);
+          if (own) { selectBoardCard(r, c); return; }
+          cancelSelection();
+          return;
+        }
+        selectBoardCard(r, c);
+      }
+
+      function doMoveFromSelected(r, c) {
+        const [sr, sc] = game.view.selectedPos;
+        const [ok, msg] = game.move(sr, sc, game.view.selectedSlot, r, c);
+        game.log(msg);
+        game.clearView();
+        game.checkWin();
+        renderAll();
+      }
+
+      async function doAttackFromSelected(r, c) {
+        const [sr, sc] = game.view.selectedPos;
+        const slot = game.view.selectedSlot;
+        const attacker = game.board.cell(sr, sc)[slot];
+        const targetCell = game.board.cell(r, c);
+        const pNum = game.currentPlayer().number;
+        const candidates = [targetCell.unit, targetCell.building].filter((t) => t && t.owner !== pNum);
+        let targetId = null;
+        if (attacker && attacker.meta?.snipe && candidates.length > 1) {
+          const opts = candidates
+            .filter((t) => Rules.canSnipeTarget(attacker, t))
+            .map((t) => ({ id: t.id, label: `${t.name} (${t.category === "unit" ? "유닛" : "건물"}, HP ${t.hp}/${t.max_hp})` }));
+          if (opts.length > 1) {
+            targetId = await askTargetModal("저격 대상 선택", "공존 칸에서 저격할 대상을 선택하세요.", opts);
+            if (targetId === null) { game.log("저격 대상 선택 취소"); return; }
+          } else if (opts.length === 1) {
+            targetId = opts[0].id;
+          }
+        }
+        const [, msg] = game.attack(sr, sc, slot, r, c, targetId);
+        game.log(msg);
+        game.clearView();
+        game.checkWin();
+        renderAll();
+      }
+
+      // ---------- Buttons & Events ----------
+      dom.drawUnit.onclick = () => game.chooseDraw("unit");
+      dom.drawBuilding.onclick = () => game.chooseDraw("building");
+      dom.drawMagic.onclick = () => game.chooseDraw("magic");
+
+      dom.btnPlace.onclick = () => {
+        if (game.phase !== Phase.PLAY) return;
+        const p = game.currentPlayer();
+        const idx = game.view.selectedHandIndex;
+        if (idx === null || !p.hand[idx]) { game.log("배치할 핸드 카드를 먼저 클릭하세요."); return; }
+        const card = p.hand[idx];
+        if (card.category === Category.MAGIC) { game.log("마법 카드는 '마법' 버튼을 사용하세요."); return; }
+        previewPlace(card);
+        game.view.redCells.clear();
+        game.log(`배치 모드: ${card.name} (초록 칸 클릭)`);
+        renderAll();
+      };
+
+      dom.btnMove.onclick = () => {
+        if (game.phase !== Phase.PLAY) return;
+        if (!game.view.selectedPos) {
+          game.view.actionMode = "move";
+          game.view.greenCells.clear();
+          game.view.redCells.clear();
+          game.log("이동 모드: 아군 유닛/이동 가능 건물 클릭");
+          renderAll();
+          return;
+        }
+        const [r, c] = game.view.selectedPos;
+        game.view.actionMode = "move";
+        game.view.greenCells = new Set(Rules.moveTargets(game.board, r, c, game.currentPlayer().number, game.view.selectedSlot).map(([rr, cc]) => `${rr},${cc}`));
+        game.view.redCells.clear();
+        renderAll();
+      };
+
+      dom.btnAttack.onclick = () => {
+        if (game.phase !== Phase.PLAY) return;
+        if (!game.view.selectedPos) {
+          game.view.actionMode = "attack";
+          game.view.greenCells.clear();
+          game.view.redCells.clear();
+          game.log("공격 모드: 아군 공격 가능 카드 클릭");
+          renderAll();
+          return;
+        }
+        const [r, c] = game.view.selectedPos;
+        game.view.actionMode = "attack";
+        game.view.redCells = new Set(Rules.attackTargets(game.board, r, c, game.currentPlayer().number).map(([rr, cc]) => `${rr},${cc}`));
+        game.view.greenCells.clear();
+        renderAll();
+      };
+
+      dom.btnMagic.onclick = () => {
+        if (game.phase !== Phase.PLAY) return;
+        const p = game.currentPlayer();
+        const idx = game.view.selectedHandIndex;
+        if (idx === null || !p.hand[idx]) { game.log("사용할 마법 카드를 핸드에서 클릭하세요."); return; }
+        const card = p.hand[idx];
+        if (card.category !== Category.MAGIC) { game.log("선택한 카드가 마법이 아닙니다."); return; }
+        previewMagic(card);
+        if (game.view.greenCells.size === 0) {
+          game.log("사용 가능한 대상이 없습니다.");
+          game.clearView();
+        } else {
+          game.log(`마법/소환 모드: ${card.name} - 초록 대상 클릭`);
+        }
+        renderAll();
+      };
+
+      dom.btnUnboard.onclick = () => {
+        if (game.phase !== Phase.PLAY) return;
+        const pos = game.view.selectedPos;
+        if (!pos) { game.log("하차할 공존체를 보드에서 선택하세요."); return; }
+        const [r, c] = pos;
+        const cell = game.board.cell(r, c);
+        if (!cell.unit || !cell.building) { game.log("선택한 칸에 공존 유닛이 없습니다."); return; }
+        game.view.actionMode = "unboard";
+        game.view.redCells.clear();
+        game.view.greenCells.clear();
+        for (const [dr, dc] of DIR_ORTHO) {
+          const nr = r + dr, nc = c + dc;
+          if (!game.board.inBounds(nr, nc)) continue;
+          const dst = game.board.cell(nr, nc);
+          if (dst.unit === null && (dst.building === null || game.board.canCoexist(dst.building, cell.unit))) {
+            game.view.greenCells.add(`${nr},${nc}`);
+          }
+        }
+        game.log("하차 모드: 초록 칸 클릭 (행동력 소모 없음)");
+        renderAll();
+      };
+
+      dom.btnEndTurn.onclick = () => game.endTurn();
+      dom.btnCancel.onclick = () => cancelSelection();
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") cancelSelection();
+      });
+
+      function setupChoiceGroup(groupEl, onPick) {
+        groupEl.querySelectorAll(".choice-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            groupEl.querySelectorAll(".choice-btn").forEach((b) => b.classList.remove("selected"));
+            btn.classList.add("selected");
+            onPick(btn.dataset.race);
+          });
+        });
+      }
+      setupChoiceGroup(dom.p1RaceGroup, (r) => { p1RacePick = r; });
+      setupChoiceGroup(dom.p2RaceGroup, (r) => { p2RacePick = r; });
+
+      dom.btnStartGame.onclick = () => {
+        dom.setupModal.classList.add("hidden");
+        showDetail(null);
+        game.startNew(p1RacePick, p2RacePick);
+      };
+      dom.btnNewGame.onclick = () => {
+        dom.winModal.classList.add("hidden");
+        dom.setupModal.classList.remove("hidden");
+      };
+      dom.btnPlayAgain.onclick = () => {
+        dom.winModal.classList.add("hidden");
+        dom.setupModal.classList.remove("hidden");
+      };
+
+      showDetail(null);
+    })();
+  </script>
+</body>
+</html>
