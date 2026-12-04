@@ -1,0 +1,173 @@
+{
+  "normal": {
+    "perMatch": {
+      "slaughter_orc|treelord_elf": {
+        "a": "slaughter_orc",
+        "b": "treelord_elf",
+        "games": 200,
+        "draws": 1,
+        "unresolved": 0,
+        "byRace": {
+          "slaughter_orc": {
+            "wins": 124,
+            "losses": 75,
+            "draws": 1,
+            "reasons": {
+              "capture": 29,
+              "exhaustion": 95,
+              "other": 0
+            }
+          },
+          "treelord_elf": {
+            "wins": 75,
+            "losses": 124,
+            "draws": 1,
+            "reasons": {
+              "capture": 23,
+              "exhaustion": 52,
+              "other": 0
+            }
+          },
+          "pilot_dwarf": {
+            "wins": 0,
+            "losses": 199,
+            "draws": 1,
+            "reasons": {
+              "capture": 0,
+              "exhaustion": 0,
+              "other": 0
+            }
+          }
+        },
+        "reasons": {
+          "capture": 52,
+          "exhaustion": 148,
+          "other": 0
+        },
+        "turns": 5687
+      },
+      "pilot_dwarf|slaughter_orc": {
+        "a": "slaughter_orc",
+        "b": "pilot_dwarf",
+        "games": 200,
+        "draws": 8,
+        "unresolved": 0,
+        "byRace": {
+          "slaughter_orc": {
+            "wins": 50,
+            "losses": 142,
+            "draws": 8,
+            "reasons": {
+              "capture": 3,
+              "exhaustion": 47,
+              "other": 0
+            }
+          },
+          "treelord_elf": {
+            "wins": 0,
+            "losses": 192,
+            "draws": 8,
+            "reasons": {
+              "capture": 0,
+              "exhaustion": 0,
+              "other": 0
+            }
+          },
+          "pilot_dwarf": {
+            "wins": 142,
+            "losses": 50,
+            "draws": 8,
+            "reasons": {
+              "capture": 15,
+              "exhaustion": 127,
+              "other": 0
+            }
+          }
+        },
+        "reasons": {
+          "capture": 18,
+          "exhaustion": 182,
+          "other": 0
+        },
+        "turns": 5989
+      },
+      "pilot_dwarf|treelord_elf": {
+        "a": "treelord_elf",
+        "b": "pilot_dwarf",
+        "games": 200,
+        "draws": 2,
+        "unresolved": 0,
+        "byRace": {
+          "slaughter_orc": {
+            "wins": 0,
+            "losses": 198,
+            "draws": 2,
+            "reasons": {
+              "capture": 0,
+              "exhaustion": 0,
+              "other": 0
+            }
+          },
+          "treelord_elf": {
+            "wins": 99,
+            "losses": 99,
+            "draws": 2,
+            "reasons": {
+              "capture": 39,
+              "exhaustion": 60,
+              "other": 0
+            }
+          },
+          "pilot_dwarf": {
+            "wins": 99,
+            "losses": 99,
+            "draws": 2,
+            "reasons": {
+              "capture": 12,
+              "exhaustion": 87,
+              "other": 0
+            }
+          }
+        },
+        "reasons": {
+          "capture": 51,
+          "exhaustion": 149,
+          "other": 0
+        },
+        "turns": 5637
+      }
+    },
+    "overall": {
+      "slaughter_orc": {
+        "wins": 174,
+        "losses": 415,
+        "draws": 11,
+        "reasons": {
+          "capture": 32,
+          "exhaustion": 142,
+          "other": 0
+        }
+      },
+      "treelord_elf": {
+        "wins": 174,
+        "losses": 415,
+        "draws": 11,
+        "reasons": {
+          "capture": 62,
+          "exhaustion": 112,
+          "other": 0
+        }
+      },
+      "pilot_dwarf": {
+        "wins": 241,
+        "losses": 348,
+        "draws": 11,
+        "reasons": {
+          "capture": 27,
+          "exhaustion": 214,
+          "other": 0
+        }
+      }
+    }
+  }
+}

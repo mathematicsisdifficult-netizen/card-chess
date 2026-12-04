@@ -8,4 +8,9 @@ __pycache__/
 .idea/
 *.swp
 Thumbs.db
+
+# Internal agent configuration
+.agent/
+
+
 Desktop.ini
