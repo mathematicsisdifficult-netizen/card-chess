@@ -652,12 +652,11 @@
         ARCHER: "archer",
         RIDER: "rider",
         ARCHER_CAVALRY: "archer_cavalry",
-        KNIGHT: "knight",
         HEALER: "healer",
       };
       const BEHAVIOR_LABEL = {
         warrior: "전사", archer: "궁수", rider: "기병",
-        archer_cavalry: "궁기병", knight: "기사", healer: "치유사",
+        archer_cavalry: "궁기병", healer: "치유사",
       };
       const BuildingType = {
         STATUE: "statue",
@@ -665,9 +664,10 @@
         TENT: "tent",
         MOBILE_FORTRESS: "mobile_fortress",
         TOWER: "tower",
-        TREE: "tree",
         NORMAL: "normal",
       };
+      // 나무는 건물의 세부 종류가 아니라 패시브 효과 `숲.`로 판정한다. (이름 충돌 방지)
+      const PassiveEffect = { FOREST: "숲." };
       const DIR_ORTHO = [[1, 0], [-1, 0], [0, 1], [0, -1]];
       const DIR_DIAG = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
       const DIR_8 = [...DIR_ORTHO, ...DIR_DIAG];
@@ -687,7 +687,7 @@
         // 아래 플래그는 변경 전/후를 같은 빌드에서 분리 검증하기 위한 실험 스위치다. 기본값은 수정 후 규칙.
         heroOwnerTurnOnly: true,     // 영웅 보너스를 현재 턴 소유자에게만 지급
         mobileFortressOnlyBonus: true, // 영웅 보너스 대상을 기동요새로 제한
-        anyCrewKnight: true,         // 탑승 중 아군 기동요새는 승무원과 무관하게 기사 규칙
+        anyCrewBoardingRule: true,   // 탑승 중 아군 기동요새는 승무원과 무관하게 기병 규칙
         boardingGraceTurn: false,    // 탑승한 턴에는 추가 행동력(이동기회+공격기회)을 유예하고 다음 아군 턴부터 지급
         firstTurnBoardingLock: false, // 각 플레이어의 첫 자기 턴에는 기동요새 탑승 완료를 다음 자기 턴으로 유예
       };
@@ -743,7 +743,10 @@
           meta: deepClone(meta),
           move_chances: 0,
           attack_chances: 0,
+          basic_actions: 0,
           extra_actions: 0,
+          used_move_actions: 0,
+          used_attack_actions: 0,
           acted: false,
           moved_this_turn: false,
           attacked_this_turn: false,
@@ -777,7 +780,10 @@
         c.owner = owner;
         c.max_hp = c.hp;
         c.max_defense = c.defense;
+        c.basic_actions = 0;
         c.extra_actions = 0;
+        c.used_move_actions = 0;
+        c.used_attack_actions = 0;
         c.summoned = false;
         c.temp_buffs = [];
         c.merged_parts = [];
@@ -867,7 +873,7 @@
             tmpl("오크 전사", "unit", "orc", { atk: 2, hp: 3, defense: 1, behavior: "warrior", effect: "기본 전사. 배치시: 인접 아군 전사 ATK+1(이번 턴)." }),
             tmpl("오크 궁수", "unit", "orc", { atk: 2, hp: 2, defense: 0, behavior: "archer", effect: "이동 또는 공격 중 하나만 가능." }),
             tmpl("오크 기병", "unit", "orc", { atk: 2, hp: 3, defense: 1, behavior: "rider", effect: "공격 전 이동 필요." }),
-            tmpl("오크 기사", "unit", "orc", { atk: 3, hp: 3, defense: 1, behavior: "knight", effect: "공격 전 이동 필요. 처치시 추가 행동력(이동기회+공격기회)+1." }),
+            tmpl("오크 기사", "unit", "orc", { atk: 3, hp: 3, defense: 1, behavior: "rider", kill_extra_action: 1, effect: "기병 규칙(공격 전 이동 필요). 적을 처치할 때마다 추가 행동력(이동기회+공격기회)+1." }),
             tmpl("오크 창병", "unit", "orc", { atk: 3, hp: 3, defense: 3, behavior: "warrior", slaughter: true, effect: "도살: 전투로 적을 처치하면 처치한 적의 고유 HP만큼 회복(한 턴 여러 번 가능)." }),
 
           ],
@@ -930,11 +936,12 @@
               magic_type: "summon", deck_copies: 0,
               summon_as: {
                 name: "나무", category: "building", race: "orc",
-                atk: 3, hp: 3, defense: 0, building_type: "tree",
+                atk: 3, hp: 3, defense: 0, building_type: "normal",
                 effect: "성장 완료 효과: 필드의 아군 유닛 ATK+1.",
+                passive_effects: [PassiveEffect.FOREST],
                 tree: {
                   behavior: "warrior",
-                  mature_building_type: "tree",
+                  mature_building_type: "normal",
                   mature_meta: {
                     field_buff: { stat: "atk", value: 1, target_kinds: ["unit"], effect_tag: "tree_mature_atk" },
                   },
@@ -956,7 +963,7 @@
           unit: [
             tmpl("인간 전사", "unit", "human", { atk: 2, hp: 3, defense: 1, behavior: "warrior", effect: "기본 전사." }),
             tmpl("인간 궁수", "unit", "human", { atk: 2, hp: 2, defense: 0, behavior: "archer", effect: "이동 또는 공격 중 하나만 가능." }),
-            tmpl("인간 기사", "unit", "human", { atk: 2, hp: 3, defense: 1, behavior: "knight", effect: "공격 전 이동 필요. 처치시 추가 행동력(이동기회+공격기회)+1." }),
+            tmpl("인간 기사", "unit", "human", { atk: 2, hp: 3, defense: 1, behavior: "rider", kill_extra_action: 1, effect: "기병 규칙(공격 전 이동 필요). 적을 처치할 때마다 추가 행동력(이동기회+공격기회)+1." }),
             tmpl("인간 도살꾼", "unit", "human", { atk: 3, hp: 3, defense: 3, behavior: "warrior", slaughter: true, effect: "도살: 전투로 적을 처치하면 처치한 적의 고유 HP만큼 회복(한 턴 여러 번 가능)." }),
 
             tmpl("인간 기병", "unit", "human", { atk: 2, hp: 3, defense: 1, behavior: "rider", effect: "공격 전 이동 필요." }),
@@ -1023,11 +1030,12 @@
               magic_type: "summon", deck_copies: 0,
               summon_as: {
                 name: "나무", category: "building", race: "human",
-                atk: 3, hp: 3, defense: 0, building_type: "tree",
+                atk: 3, hp: 3, defense: 0, building_type: "normal",
                 effect: "성장 완료 효과: 필드의 아군 유닛 ATK+1.",
+                passive_effects: [PassiveEffect.FOREST],
                 tree: {
                   behavior: "warrior",
-                  mature_building_type: "tree",
+                  mature_building_type: "normal",
                   mature_meta: {
                     field_buff: { stat: "atk", value: 1, target_kinds: ["unit"], effect_tag: "tree_mature_atk" },
                   },
@@ -1117,33 +1125,40 @@
             }),
             tmpl("숲의 감시자", "unit", "treelord_elf", {
               atk: 3, hp: 1, defense: 0, behavior: "archer",
-              effect: "수용된 상태에서는 은신한다.",
-              stealth_while_housed: true,
+              effect: "패시브 - 자연의 친구: 수용됨 상태일 때 턴마다 1 회복(적·아군 턴 무관). 액티브 - 공격기회를 소모해 저격(효과 피해, 방어력 무시).",
+              passive_while_housed: true,
+              housed_regen: 1,
+              active_snipe: { value: 3, range: 3, cost: "attack" },
             }),
             tmpl("숲의 마법사", "unit", "treelord_elf", {
               atk: 0, hp: 4, defense: 0, behavior: BehaviorType.HEALER,
-              effect: "치유사. 액티브 효과로 사거리 1 내 아군 유닛/건물을 2 회복한다. 공격할 수 없다.",
-              heal_on_attack: { value: 2, target_side: "ally", target_kinds: ["unit", "building"] },
+              effect: "치유사. 액티브 효과로 사거리 1 내 아군 유닛/건물을 2 회복한다. 공격기회를 소모하지 않고 턴당 1회 발동할 수 있다. 공격할 수 없다.",
+              heal_on_attack: { value: 2, target_side: "ally", target_kinds: ["unit", "building"], cost: "none" },
             }),
           ],
           building: [
             tmpl("바오밥 나무", "building", "treelord_elf", {
-              atk: 3, hp: 3, defense: 0, building_type: "fortress", deck_copies: 2,
-              effect: "성장 단계를 무시하고 고유 이름·효과·능력치(3/3)로 소환. 추가 행동력+1(이동기회+공격기회). 별도 효과가 없으면 매 턴 ATK/HP -1 (최소 1/1).",
+              atk: 5, hp: 5, defense: 0, building_type: "fortress", deck_copies: 2,
+              passive_effects: [PassiveEffect.FOREST],
+              effect: "패시브: 성장 단계를 무시하고 고유 이름·효과·능력치(5/5)로 소환. 요새 규칙 + 추가행동력+1(이동기회+공격기회). 턴 종료 때마다 ATK/HP -1씩 감소하며 ATK 또는 HP가 2 이하가 되면 감소 효과가 중지된다.",
               tree: {
+                atk: 5, hp: 5, defense: 0,
                 ignore_growth: true,
                 mature_building_type: "fortress",
+                behavior: null,
                 extra_actions: 1,
-                mature_meta: { decay: { atk: 1, hp: 1, min_atk: 1, min_hp: 1 } },
+                mature_meta: { decay: { atk: 1, hp: 1, min_atk: 2, min_hp: 2, stop_at_or_below: true } },
               },
             }),
             tmpl("소나무", "building", "treelord_elf", {
               atk: 5, hp: 3, defense: 2, building_type: "statue", deck_copies: 2,
+              passive_effects: [PassiveEffect.FOREST],
               effect: "성장 완료 턴에 ATK+2, DEF+2를 획득한다.",
               tree: { atk: 5, hp: 3, defense: 2, mature_building_type: "statue", behavior: null },
             }),
             tmpl("향기로운 나무", "building", "treelord_elf", {
               atk: 3, hp: 3, defense: 0, building_type: "statue", deck_copies: 2,
+              passive_effects: [PassiveEffect.FOREST],
               effect: "매 턴 한 번, 상하좌우 사거리 1의 적을 다음 턴 종료까지 무기력하게 한다.",
               tree: {
                 mature_building_type: "statue",
@@ -1237,17 +1252,18 @@
         }),
         treelord_elf: tmpl("엔트로드", "unit", "treelord_elf", {
           atk: 5, hp: 5, defense: 0, behavior: "warrior",
-          pacifist: true, mutation_aura: { target: "tree", result: "엔트" },
+          pacifist: true, mutation_aura: { target: PassiveEffect.FOREST, result: "엔트" },
           hero: true, not_drawable: true, deck_copies: 0,
           effect: "평화주의자. 이 영웅이 살아있는 한 공존 상태가 아닌 모든 나무를 엔트로 변이시킨다.",
         }),
         pilot_dwarf: tmpl("폭주 전차", "unit", "pilot_dwarf", {
-          atk: 4, hp: 4, defense: 2, behavior: "knight",
+          atk: 4, hp: 4, defense: 2, behavior: "rider",
           hero: true, not_drawable: true, deck_copies: 0,
+          kill_extra_action: 1,
           mobile_fortress_extra_action_bonus: 1,
           building_extra_action_bonus: 1,
-          boarding_behavior_override: { building_type: "mobile_fortress", from: "rider", to: "knight" },
-          effect: "아군의 기동요새가 아군의 턴마다 추가 행동력+1을 받는다. 아군의 기동요새가 탑승 중이면 기사 규칙을 따른다.",
+          boarding_behavior_override: { building_type: "mobile_fortress", from: "rider", to: "rider", kill_extra_action: 1 },
+          effect: "기병 규칙(공격 전 이동 필요) + 적 처치 시 추가행동력+1. 아군의 기동요새가 아군의 턴마다 추가 행동력+1을 받는다. 아군의 기동요새가 탑승 중이면 기병 규칙과 처치 시 추가행동력+1을 따른다.",
         }),
       };
 
@@ -1288,6 +1304,17 @@
         return (card.keywords && card.keywords.includes(key)) || Boolean(card.meta && card.meta[key]);
       }
 
+      // 패시브 효과 판정의 단일 원천. 세부 카테고리(building_type)와 혼동하지 않는다.
+      function hasPassiveEffect(card, id) {
+        if (!card || !id) return false;
+        const specs = card?.meta?.passive_effects ?? card?.passive_effects;
+        if (Array.isArray(specs)) {
+          return specs.some((spec) => spec === id || spec?.id === id);
+        }
+        if (specs && typeof specs === "object") return Boolean(specs[id]);
+        return specs === id || Boolean(card.meta?.[`passive_${id}`] || card[`passive_${id}`]);
+      }
+
       function isHousedUnit(card) {
         if (!card || card.category !== Category.UNIT) return false;
         if (typeof game === "undefined" || !game?.board) return false;
@@ -1296,6 +1323,36 @@
         const cell = game.board.cell(pos.r, pos.c);
         return Boolean(cell.building && cell.unit === card &&
                        ["housing", "special"].includes(cell.coexist_mode));
+      }
+      // 액티브가 아닌 모든 카드 효과는 패시브로 취급한다.
+      const ACTIVE_EFFECT_KEYS = new Set([
+        "heal_on_attack", "repair_on_attack", "control", "active_snipe",
+        "reconstruct", "spin", "grab", "promote",
+      ]);
+      function activeCostOf(spec) {
+        return (typeof game !== "undefined" && spec && Object.prototype.hasOwnProperty.call(spec, "cost"))
+          ? (spec.cost || "none")
+          : "none";
+      }
+      function canUseActiveEffect(card) {
+        if (!card) return false;
+        return Number(card.meta?.active_used_turn || 0) !== Number(game?.turnNumber || 0);
+      }
+      function markActiveUsed(card) {
+        if (card?.meta) card.meta.active_used_turn = game.turnNumber;
+      }
+      // 수용된 유닛은 패시브 효과를 발동할 수 없다.
+      // 단, 카드가 '수용 상태에서 발동'을 명시한 효과는 예외로 허용한다.
+      function canUsePassiveEffects(card) {
+        if (!card) return false;
+        return !isHousedUnit(card) || Boolean(card.meta?.passive_while_housed);
+      }
+      function canActiveSnipeTarget(attacker, target) {
+        if (!target || !attacker || target.owner === attacker.owner) return false;
+        if (isStealthed(target)) return false;
+        if (hasKeyword(target, "untargetable_by_attack")) return false;
+        // 액티브 저격은 전투 피해가 아니라 효과 피해이므로 전투 면역은 막지 않는다.
+        return true;
       }
       function isStealthed(card) {
         if (hasKeyword(card, "stealth")) return true;
@@ -1456,9 +1513,9 @@
         return { ...spec, value, trigger: spec.trigger || "opponent_turn" };
       }
 
-      // 나무: 건물 카드의 한 종류. 씨앗(1턴)->묘목(2턴)->고목(3턴)으로 성장한다.
+      // 나무: 패시브 효과 `숲.`로 판정한다. (세부 건물 종류로 분류하지 않음)
       function isTreeCard(card) {
-        return Boolean(card && (card.meta?.tree || card.meta?.growth_tree));
+        return hasPassiveEffect(card, PassiveEffect.FOREST);
       }
       function hasNoCoexist(card) {
         return Boolean(card?.meta?.no_coexist || card?.meta?.cannot_coexist || card?.meta?.coexist_disabled);
@@ -1530,18 +1587,26 @@
       function activeEffectSpecs(card) {
         if (!card) return [];
         const specs = [];
+        if (!canUseActiveEffect(card)) return specs;
         // 탑승 중인 유닛은 조종 외의 고유 효과를 발동할 수 없다.
         if (card.category === Category.UNIT && boardingBuildingForUnit(card)) {
           if (canUseControl(card)) {
-            specs.push({ id: "control", label: "조종", cost: "none", mode: "control" });
+            specs.push({ id: "control", label: "조종", cost: activeCostOf(card.meta.control), mode: "control" });
           }
           return specs;
         }
         if (canPromote(card)) specs.push({ id: "promote", label: "프로모션", cost: "extra_action", mode: "promotion" });
         if (hasGrab(card)) specs.push({ id: "grab", label: "그랩", cost: "move", mode: "grab_select" });
-        if (card.meta?.heal_on_attack) specs.push({ id: "heal", label: "치유", cost: "attack", mode: "active_heal" });
-        if (card.meta?.repair_on_attack) specs.push({ id: "repair", label: "정비", cost: "attack", mode: "active_repair" });
+        if (card.meta?.heal_on_attack) {
+          specs.push({ id: "heal", label: "치유", cost: activeCostOf(card.meta.heal_on_attack), mode: "active_heal" });
+        }
+        if (card.meta?.repair_on_attack) {
+          specs.push({ id: "repair", label: "정비", cost: activeCostOf(card.meta.repair_on_attack), mode: "active_repair" });
+        }
         if (card.meta?.spin) specs.push({ id: "spin", label: "회전", cost: spinCost(card), mode: "active_spin" });
+        if (card.meta?.active_snipe) {
+          specs.push({ id: "active_snipe", label: "저격", cost: activeCostOf(card.meta.active_snipe), mode: "active_snipe" });
+        }
         if (canUseReconstruct(card)) {
           specs.push({ id: "reconstruct", label: "재건설", cost: "extra_action", mode: "reconstruct" });
         }
@@ -1560,12 +1625,12 @@
         return false;
       }
       function hasExecuteEffect(game, attacker) {
-        if (attacker?.meta?.execute) return true;
+        if (attacker?.meta?.execute && canUsePassiveEffects(attacker)) return true;
         if (!game || attacker?.owner === null || attacker?.owner === undefined) return false;
         for (let r = 0; r < ROWS; r++) {
           for (let c = 0; c < COLS; c++) {
             const card = game.board.cell(r, c).unit;
-            if (card?.meta?.grant_execute_all && card.owner === attacker.owner) return true;
+            if (card?.meta?.grant_execute_all && canUsePassiveEffects(card) && card.owner === attacker.owner) return true;
           }
         }
         return false;
@@ -1586,7 +1651,7 @@
           {
             stage: 3, name: raw.name || cardOrSpec?.name || "성장 완료",
             atk: raw.atk ?? 3, hp: raw.hp ?? 3, defense: raw.defense ?? 0,
-            building_type: raw.mature_building_type || BuildingType.TREE,
+            building_type: raw.mature_building_type || BuildingType.NORMAL,
             behavior: raw.behavior ?? null, effect: raw.effect ?? "",
             host: true, effects: true,
             ...(raw.mature || {}),
@@ -1630,6 +1695,38 @@
         if (n <= 0) return false;
         return startTurn <= currentTurn && currentTurn <= startTurn + n - 1;
       }
+
+      // 행동력 계산의 단일 원천.
+      // 기본행동력: 같은 행동 규칙을 가진 카드에게 공통으로 지급되는 (이동기회+공격기회).
+      // 추가행동력: 효과로 해당 카드에만 추가 지급되는 (이동기회+공격기회).
+      function actionCapacity(card) {
+        const basic = Math.max(0, Number(card?.basic_actions || 0));
+        const extra = Math.max(0, Number(card?.extra_actions || 0));
+        return { basic, extra, total: basic + extra };
+      }
+      function killExtraActionValue(card) {
+        if (!card) return 0;
+        return Math.max(0, Number(card.meta?.kill_extra_action || card.meta?.boarding_kill_extra_action || 0));
+      }
+      function syncActionChances(card) {
+        if (!card) return;
+        const total = actionCapacity(card).total;
+        const usedMove = Math.max(0, Number(card.used_move_actions || 0));
+        const usedAttack = Math.max(0, Number(card.used_attack_actions || 0));
+        card.move_chances = Math.max(0, total - usedMove);
+        card.attack_chances = Math.max(0, total - usedAttack);
+        if (card.behavior === BehaviorType.ARCHER && card.acted) {
+          card.move_chances = 0;
+          card.attack_chances = 0;
+        }
+      }
+      function grantBasicAction(card, n = 1) {
+        if (!card || (card.category !== Category.UNIT && card.category !== Category.BUILDING)) return;
+        const value = Math.max(0, Number(n) || 0);
+        if (!value) return;
+        card.basic_actions = Number(card.basic_actions || 0) + value;
+        syncActionChances(card);
+      }
       // 실제 유닛이 탑승했거나 인공지능으로 기병 상태를 부여받은 기동요새
       function isBoardedFortress(card) {
         return Boolean(card && card.category === Category.BUILDING &&
@@ -1638,7 +1735,7 @@
       }
       // 아군 영웅이 필드에 있는 동안 탑승 기동요새가 따라야 하는 행동규칙
       function heroBoardingBehavior(card) {
-        if (!ENGINE_PATCH.anyCrewKnight || !card || !isBoardedFortress(card)) return null;
+        if (!ENGINE_PATCH.anyCrewBoardingRule || !card || !isBoardedFortress(card)) return null;
         for (let r = 0; r < ROWS; r++) {
           for (let c = 0; c < COLS; c++) {
             const hero = game.board.cell(r, c).unit;
@@ -1650,11 +1747,11 @@
         }
         return null;
       }
-      // 탑승/인공지능 기동요새는 기본적으로 기병 규칙을 따른다. (폭주 전차가 있으면 기사 규칙)
+      // 탑승/인공지능 기동요새는 기본적으로 기병 규칙을 따른다. (폭주 전차가 있어도 기병 + 처치 시 추가행동력)
       function boardingBehavior(card) {
         if (!card) return null;
         if (isBoardedFortress(card)) {
-          if (ENGINE_PATCH.anyCrewKnight) return heroBoardingBehavior(card) || BehaviorType.RIDER;
+          if (ENGINE_PATCH.anyCrewBoardingRule) return heroBoardingBehavior(card) || BehaviorType.RIDER;
           return card.meta?.boarding_behavior_override?.to || BehaviorType.RIDER;
         }
         return card.behavior || null;
@@ -1962,17 +2059,18 @@
             if (attacker.attack_chances <= 0) return null;
             const b = attacker.behavior;
             if (b === BehaviorType.ARCHER && attacker.acted) return null;
-            if ((b === BehaviorType.RIDER || b === BehaviorType.KNIGHT) && !attacker.moved_this_turn) return null;
+            if (b === BehaviorType.RIDER && !attacker.moved_this_turn) return null;
             if (b === BehaviorType.ARCHER || b === BehaviorType.ARCHER_CAVALRY) dirs = DIR_8;
           } else if (attacker.category === Category.BUILDING) {
             if (attacker.building_type === BuildingType.STATUE) return null;
-            if (attacker.building_type !== BuildingType.FORTRESS &&
-                attacker.building_type !== BuildingType.MOBILE_FORTRESS &&
-                attacker.building_type !== BuildingType.TOWER &&
-                attacker.building_type !== BuildingType.TREE) return null;
+            const attackableByType = attacker.building_type === BuildingType.FORTRESS ||
+              attacker.building_type === BuildingType.MOBILE_FORTRESS ||
+              attacker.building_type === BuildingType.TOWER;
+            // 나무는 세부 건물 종류가 아니라 패시브 효과로 공격 가능 여부를 판정한다.
+            if (!attackableByType && !hasPassiveEffect(attacker, PassiveEffect.FOREST)) return null;
             if (attacker.attack_chances <= 0) return null;
             const b = boardingBehavior(attacker);
-            if ((b === BehaviorType.RIDER || b === BehaviorType.KNIGHT) && !attacker.moved_this_turn) return null;
+            if (b === BehaviorType.RIDER && !attacker.moved_this_turn) return null;
             if (b === BehaviorType.ARCHER || b === BehaviorType.ARCHER_CAVALRY) dirs = DIR_8;
           } else {
             return null;
@@ -2044,12 +2142,14 @@
               cell.building.owner === playerNum) actor = cell.building;
           else if (cell.unit && cell.unit.owner === playerNum) actor = cell.unit;
           else if (cell.building && cell.building.owner === playerNum) actor = cell.building;
-          if (!actor || isPowerless(actor) || Number(actor.attack_chances || 0) <= 0) return [];
-
+          if (!actor) return [];
           const healSpec = actor.meta?.heal_on_attack;
+          const repairSpec = actor.meta?.repair_on_attack;
           const isHealer = actor.category === Category.UNIT && actor.behavior === BehaviorType.HEALER && Boolean(healSpec);
-          if (kind === "repair" && !actor.meta?.repair_on_attack) return [];
+          if (kind === "repair" && !repairSpec) return [];
           if (kind === "heal" && !healSpec) return [];
+          const cost = kind === "repair" ? activeCostOf(repairSpec) : activeCostOf(healSpec);
+          if (!canPayActiveCost(actor, cost)) return [];
 
           const dirs = DIR_ORTHO;
           const range = isHealer ? 1 : Math.max(1, Number(actor.meta?.range || 1));
@@ -2077,6 +2177,28 @@
                 }
               }
               if (occupants.length > 0) break;
+            }
+          }
+          return res;
+        },
+        activeSnipeTargets(board, r, c, playerNum) {
+          const actor = board.cell(r, c).unit;
+          if (!actor || actor.owner !== playerNum || !actor.meta?.active_snipe) return [];
+          if (!canPayActiveCost(actor, activeCostOf(actor.meta.active_snipe))) return [];
+          const range = Math.max(1, Number(actor.meta.active_snipe.range || 3));
+          const seen = new Set();
+          const res = [];
+          for (const [dr, dc] of DIR_8) {
+            for (let dist = 1; dist <= range; dist++) {
+              const nr = r + dr * dist, nc = c + dc * dist;
+              if (!board.inBounds(nr, nc)) break;
+              const dst = board.cell(nr, nc);
+              for (const target of [dst.unit, dst.building]) {
+                if (!target || target.owner === playerNum) continue;
+                if (!canActiveSnipeTarget(actor, target)) continue;
+                const key = `${nr},${nc}`;
+                if (!seen.has(key)) { seen.add(key); res.push([nr, nc]); }
+              }
             }
           }
           return res;
@@ -2179,6 +2301,7 @@
       // 도살: 전투 처치 시 처치한 적의 고유 HP만큼 자기 HP 회복 (한 턴 여러 번)
       function applySlaughter(game, removed, killer) {
         if (!killer || !game.board.find(killer.id)) return;
+        if (!canUsePassiveEffects(killer)) return;
         if (!hasKeyword(killer, "slaughter")) return;
         const amount = innateStat(removed, "hp");
         const before = killer.hp;
@@ -2203,6 +2326,7 @@
           for (let c = 0; c < COLS; c++) {
             const card = game.board.cell(r, c).unit;
             if (!card || exclude.has(card.id)) continue;
+            if (!canUsePassiveEffects(card)) continue;
             if (!isAlly(card, player, null, ["unit"])) continue;
             if (!hasKeyword(card, "slaughter") || !game.board.find(card.id)) continue;
             candidates.push(card);
@@ -2350,16 +2474,15 @@
               if (effect === "spin") delete building.meta.spin;
               if (effect === "extra_action") {
                 building.extra_actions = Math.max(0, Number(building.extra_actions || 0) - 1);
-                building.move_chances = Math.max(0, Number(building.move_chances || 0) - 1);
-                building.attack_chances = Math.max(0, Number(building.attack_chances || 0) - 1);
+                syncActionChances(building);
               }
             }
             delete building.meta.boarding_applied_effects;
             delete building.meta.boarding_extra_action_turn;
           }
           if (building.meta?.boarding_base_extra_action_applied) {
-            building.move_chances = Math.max(0, Number(building.move_chances || 0) - 1);
-            building.attack_chances = Math.max(0, Number(building.attack_chances || 0) - 1);
+            building.basic_actions = Math.max(0, Number(building.basic_actions || 0) - 1);
+            syncActionChances(building);
             delete building.meta.boarding_base_extra_action_applied;
             delete building.meta.boarding_base_extra_action_turn;
           }
@@ -2395,12 +2518,16 @@
           game.log(`제한 은신 해제: ${card.name}이(가) 공격을 시작했다.`);
           return true;
         },
+        grantBasicAction(card, n = 1) {
+          grantBasicAction(card, n);
+        },
         grantExtraAction(card, n = 1) {
           if (!card || (card.category !== Category.UNIT && card.category !== Category.BUILDING)) return;
           if (card.category === Category.BUILDING && card.building_type === BuildingType.STATUE) return;
-          card.extra_actions += n;
-          card.move_chances += n;
-          card.attack_chances += n;
+          const value = Math.max(0, Number(n) || 0);
+          if (!value) return;
+          card.extra_actions = Number(card.extra_actions || 0) + value;
+          syncActionChances(card);
         },
         applyBoardingEffects(game, building, opts = {}) {
           if (!game || !building?.meta?.boarding_effects) return [];
@@ -2444,10 +2571,8 @@
           if (!("building_behavior_origin" in building.meta)) {
             building.meta.building_behavior_origin = building.behavior ?? null;
           }
-          const knight = boardingBehavior(building) === BehaviorType.KNIGHT;
-          building.behavior = knight ? BehaviorType.KNIGHT : BehaviorType.RIDER;
-          building.move_chances = Number(building.move_chances || 0) + 1;
-          building.attack_chances = Number(building.attack_chances || 0) + 1;
+          building.behavior = BehaviorType.RIDER;
+          Effects.grantBasicAction(building, 1);
           if (opts.resetTurnState) {
             building.moved_this_turn = false;
             building.attacked_this_turn = false;
@@ -2517,17 +2642,16 @@
           }
         },
         resetRuntimeForTurn(card) {
-          if (card.category === Category.UNIT) {
-            card.move_chances = 1;
-            card.attack_chances = 1;
-          } else if (card.category === Category.BUILDING) {
-            card.move_chances = 0;
-            card.attack_chances = 0;
-          }
+          card.basic_actions = 0;
           card.extra_actions = 0;
+          card.used_move_actions = 0;
+          card.used_attack_actions = 0;
           card.acted = false;
           card.moved_this_turn = false;
           card.attacked_this_turn = false;
+          delete card.meta.active_used_turn;
+          if (card.category === Category.UNIT) grantBasicAction(card, 1);
+          syncActionChances(card);
           const treeActions = Number(card.meta?.tree_extra_actions || 0);
           if (treeActions > 0) Effects.grantExtraAction(card, treeActions);
           // Timed buffs expire exactly once in processTurnEnd() at play end.
@@ -2644,7 +2768,7 @@
             ? stage.behavior
             : (stageIndex === 3 ? (cfg.behavior ?? null) : null);
           card.building_type = stage.building_type ||
-            (stageIndex < 3 ? BuildingType.STATUE : BuildingType.TREE);
+            (stageIndex < 3 ? BuildingType.STATUE : BuildingType.NORMAL);
           card.effect = card.meta.tree_base_effect || stage.effect || cfg.effect || "";
           card.keywords = Array.isArray(stage.keywords)
             ? [...stage.keywords]
@@ -2664,9 +2788,12 @@
           card.base_hp = card.hp;
           card.base_defense = card.defense;
           card.turn_entered = game.turnNumber; // 고목의 필드 등장 판정은 3턴 기준
+          card.basic_actions = 0;
+          card.extra_actions = 0;
+          card.used_move_actions = 0;
+          card.used_attack_actions = 0;
           card.move_chances = 0;
           card.attack_chances = 0;
-          card.extra_actions = 0;
           const bonusActions = Number(stage.extra_actions ?? cfg.extra_actions ?? 0);
           card.meta.tree_extra_actions = bonusActions;
           if (bonusActions > 0) Effects.grantExtraAction(card, bonusActions);
@@ -2748,21 +2875,49 @@
                 const hpStep = Number(spec.hp || 0);
                 const minAtk = Number(spec.min_atk ?? 1);
                 const minHp = Number(spec.min_hp ?? 1);
+                const atk = Number(card.atk);
+                const maxHp = Number(card.max_hp);
+                if (atk <= minAtk || maxHp <= minHp) {
+                  card.meta.decay_stopped = true;
+                  game.log(`지속 감소 중지: ${card.name} (ATK 또는 HP가 ${minAtk}/${minHp} 이하)`);
+                  continue;
+                }
                 let changed = false;
-                if (atkStep > 0 && Number(card.atk) > minAtk) {
-                  card.atk = Math.max(minAtk, Number(card.atk) - atkStep);
+                if (atkStep > 0 && atk > minAtk) {
+                  card.atk = Math.max(minAtk, atk - atkStep);
                   card.base_atk = card.atk;
                   changed = true;
                 }
-                if (hpStep > 0 && Number(card.max_hp) > minHp) {
-                  card.max_hp = Math.max(minHp, Number(card.max_hp) - hpStep);
+                if (hpStep > 0 && maxHp > minHp) {
+                  card.max_hp = Math.max(minHp, maxHp - hpStep);
                   card.hp = Math.min(Number(card.hp), Number(card.max_hp));
                   card.base_hp = card.max_hp;
                   changed = true;
                 }
                 if (changed) {
-                  game.log(`지속 감소: ${card.name} ATK ${card.atk}/HP ${card.hp} (최소 ${minAtk}/${minHp})`);
-                  game.emitEvent("TURN_DECAY", { source: card, target: card, player: card.owner, data: { ...spec } });
+                  const stopped = card.atk <= minAtk || card.max_hp <= minHp;
+                  if (stopped) card.meta.decay_stopped = true;
+                  game.log(`지속 감소: ${card.name} ATK ${card.atk}/HP ${card.hp}${stopped ? ` (중지: 최소 ${minAtk}/${minHp})` : ""}`);
+                  game.emitEvent("TURN_DECAY", { source: card, target: card, player: card.owner, data: { ...spec, stopped } });
+                }
+              }
+            }
+          }
+        },
+        applyHousedPassives(game) {
+          if (!game) return;
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              for (const card of [game.board.cell(r, c).unit, game.board.cell(r, c).building]) {
+                if (!card || !isHousedUnit(card) || !canUsePassiveEffects(card)) continue;
+                const value = Math.max(0, Number(card.meta?.housed_regen || 0));
+                if (!value) continue;
+                const healed = Effects.healHp(card, value);
+                if (healed > 0) {
+                  game.log(`자연의 친구: ${card.name} HP+${healed} (수용 중, 턴마다)`);
+                  game.emitEvent("HOUSED_REGEN", {
+                    source: card, target: card, player: card.owner, data: { amount: healed },
+                  });
                 }
               }
             }
@@ -2773,7 +2928,7 @@
           for (let r = 0; r < ROWS; r++) {
             for (let c = 0; c < COLS; c++) {
               const source = game.board.cell(r, c).building || game.board.cell(r, c).unit;
-              if (!source || !source.meta?.aura_powerless) continue; // 소유자 무관, 전역 턴마다 적용
+              if (!source || !source.meta?.aura_powerless || !canUsePassiveEffects(source)) continue; // 소유자 무관, 전역 턴마다 적용
               const spec = source.meta.aura_powerless;
               const range = Math.max(1, Number(spec.range || 1));
               const until = game.turnNumber + 1;
@@ -2801,9 +2956,9 @@
           for (let hr = 0; hr < ROWS; hr++) {
             for (let hc = 0; hc < COLS; hc++) {
               const hero = game.board.cell(hr, hc).unit;
-              if (!hero?.meta?.mutation_aura || hero.meta?.hero !== true) continue;
+              if (!hero?.meta?.mutation_aura || hero.meta?.hero !== true || !canUsePassiveEffects(hero)) continue;
               const spec = hero.meta.mutation_aura;
-              if (spec.target !== "tree") continue;
+              if (spec.target !== PassiveEffect.FOREST) continue;
               const template = MUTATED_BY_RACE[hero.race];
               if (!template || (spec.result && template.name !== spec.result)) continue;
               for (let r = 0; r < ROWS; r++) {
@@ -2821,7 +2976,7 @@
           for (let r = 0; r < ROWS; r++) {
             for (let c = 0; c < COLS; c++) {
               const card = game.board.cell(r, c).unit;
-              if (!card || card.owner !== playerNum || !card.meta?.pacifist) continue;
+              if (!card || card.owner !== playerNum || !card.meta?.pacifist || !canUsePassiveEffects(card)) continue;
               if (card.attacked_this_turn) continue;
               Effects.grantPermanentEffect(game, card, { stat: "atk", value: 1 }, card);
               Effects.grantPermanentEffect(game, card, { stat: "defense", value: 1 }, card);
@@ -2851,7 +3006,7 @@
           for (let r = 0; r < ROWS; r++) {
             for (let c = 0; c < COLS; c++) {
               const unit = game.board.cell(r, c).unit;
-              if (unit?.meta?.guard_trees) guardians.push(unit);
+              if (unit?.meta?.guard_trees && canUsePassiveEffects(unit)) guardians.push(unit);
             }
           }
           for (const guardian of guardians) {
@@ -2899,48 +3054,62 @@
           return grown;
         },
         spendMove(card) {
-          if (card.move_chances > 0) card.move_chances -= 1;
+          if (!card) return;
+          const total = actionCapacity(card).total;
+          if (Number(card.move_chances || 0) > 0) {
+            card.used_move_actions = Math.min(total, Number(card.used_move_actions || 0) + 1);
+          }
           card.moved_this_turn = true;
           if (card.behavior === BehaviorType.ARCHER) {
             card.acted = true;
-            card.attack_chances = 0;
+            card.used_attack_actions = total;
           }
+          syncActionChances(card);
         },
         spendAttack(card) {
-          if (card.attack_chances > 0) card.attack_chances -= 1;
+          if (!card) return;
+          const total = actionCapacity(card).total;
+          if (Number(card.attack_chances || 0) > 0) {
+            card.used_attack_actions = Math.min(total, Number(card.used_attack_actions || 0) + 1);
+          }
           card.attacked_this_turn = true;
           if (card.behavior === BehaviorType.ARCHER) {
             card.acted = true;
-            card.move_chances = 0;
+            card.used_move_actions = total;
           }
+          syncActionChances(card);
         },
         spendExtraAction(card, n = 1) {
           const count = Math.max(0, Number(n) || 0);
           if (!card || count <= 0) return;
-          card.move_chances = Math.max(0, Number(card.move_chances || 0) - count);
-          card.attack_chances = Math.max(0, Number(card.attack_chances || 0) - count);
-          card.extra_actions = Math.max(0, Number(card.extra_actions || 0) - count);
+          const total = actionCapacity(card).total;
+          card.used_move_actions = Math.min(total, Number(card.used_move_actions || 0) + count);
+          card.used_attack_actions = Math.min(total, Number(card.used_attack_actions || 0) + count);
+          syncActionChances(card);
         },
         spendActiveCost(card, cost) {
           if (!card) return false;
-          const move = Number(card.move_chances || 0);
-          const attack = Number(card.attack_chances || 0);
+          const total = actionCapacity(card).total;
+          const canMove = Number(card.move_chances || 0) > 0;
+          const canAttack = Number(card.attack_chances || 0) > 0;
           if (cost === "move") {
-            if (move <= 0) return false;
-            card.move_chances = move - 1;
+            if (!canMove) return false;
+            card.used_move_actions = Math.min(total, Number(card.used_move_actions || 0) + 1);
+            syncActionChances(card);
             return true;
           }
           if (cost === "attack") {
-            if (attack <= 0) return false;
-            card.attack_chances = attack - 1;
+            if (!canAttack) return false;
+            card.used_attack_actions = Math.min(total, Number(card.used_attack_actions || 0) + 1);
+            syncActionChances(card);
             return true;
           }
           // 추가 행동력 1을 쓰면 이동기회와 공격기회를 각각 1씩 소모한다.
           if (cost === "extra_action") {
-            if (move <= 0 || attack <= 0) return false;
-            card.move_chances = move - 1;
-            card.attack_chances = attack - 1;
-            card.extra_actions = Math.max(0, Number(card.extra_actions || 0) - 1);
+            if (!canMove || !canAttack) return false;
+            card.used_move_actions = Math.min(total, Number(card.used_move_actions || 0) + 1);
+            card.used_attack_actions = Math.min(total, Number(card.used_attack_actions || 0) + 1);
+            syncActionChances(card);
             return true;
           }
           return false;
@@ -2953,7 +3122,7 @@
               const spec = hero?.meta?.boarding_behavior_override;
               if (!hero || hero.owner !== building.owner || !spec) continue;
               if (spec.building_type && building.building_type !== spec.building_type) continue;
-              if (!ENGINE_PATCH.anyCrewKnight && (!unit || !spec.from || unit.behavior !== spec.from)) continue;
+              if (!ENGINE_PATCH.anyCrewBoardingRule && (!unit || !spec.from || unit.behavior !== spec.from)) continue;
               if (!("building_behavior_origin" in building.meta)) {
                 building.meta.building_behavior_origin = building.behavior ?? null;
               }
@@ -2961,8 +3130,11 @@
               if (unit && !unit.meta.boarding_behavior_origin) unit.meta.boarding_behavior_origin = unit.behavior;
               if (unit) unit.behavior = spec.to;
               building.behavior = spec.to;
+              const killBonus = Math.max(0, Number(spec.kill_extra_action || 0));
+              if (killBonus) building.meta.boarding_kill_extra_action = killBonus;
               building.meta.boarding_behavior_override = {
-                from: origin, to: spec.to, unit_id: unit ? unit.id : null,
+                from: origin, to: spec.to, kill_extra_action: killBonus,
+                unit_id: unit ? unit.id : null,
               };
               return spec;
             }
@@ -2980,6 +3152,7 @@
             delete building.meta.building_behavior_origin;
           }
           if (building?.meta?.boarding_behavior_override) delete building.meta.boarding_behavior_override;
+          if (building?.meta) delete building.meta.boarding_kill_extra_action;
         },
         applyHeroBuildingExtraActionBonuses(game) {
           if (!game) return;
@@ -2990,7 +3163,7 @@
               const value = Number((ENGINE_PATCH.mobileFortressOnlyBonus
                 ? hero?.meta?.mobile_fortress_extra_action_bonus
                 : hero?.meta?.building_extra_action_bonus) || 0);
-              if (!hero || !value) continue;
+              if (!hero || !value || !canUsePassiveEffects(hero)) continue;
               if (ENGINE_PATCH.heroOwnerTurnOnly && hero.owner !== active) continue;
               for (let r = 0; r < ROWS; r++) {
                 for (let c = 0; c < COLS; c++) {
@@ -3193,6 +3366,7 @@
             }
             const sources = cards.filter((card) =>
               card.meta?.field_buff &&
+              canUsePassiveEffects(card) &&
               !card.meta.effect_disabled && game.board.find(card.id));
             const sourceIds = new Set(sources.map((card) => card.id));
             for (const target of cards) {
@@ -3293,10 +3467,11 @@
           Effects.clearProtectionFromSource(game, removed);
           game.emitEvent(cause === "combat" ? "KILLED" : "DESTROYED", { source: killer, target: removed, player: killer?.owner ?? null, data: { cause } });
 
-          if (cause === "combat" && killer && killer.category === Category.UNIT && killer.behavior === BehaviorType.KNIGHT && killer.owner !== null) {
+          if (cause === "combat" && killer && killExtraActionValue(killer) > 0 && killer.owner !== null) {
             if (game.board.find(killer.id)) {
-              Effects.grantExtraAction(killer, 1);
-              game.log(`기사 처치 보상: ${killer.name} 추가 행동력+1`);
+              const bonus = killExtraActionValue(killer);
+              Effects.grantExtraAction(killer, bonus);
+              game.log(`처치 보상: ${killer.name} 추가 행동력+${bonus}`);
             }
           }
 
@@ -3523,7 +3698,7 @@
           Effects.growTrees(this); // 소환 턴 기준 2/3턴에 묘목/고목으로 성장
           Effects.syncFieldBuffs(this);
           Effects.syncTreeGuardians(this);
-          Effects.applyTurnDecay(this);
+          Effects.applyHousedPassives(this);
           Effects.applyTurnAuras(this);
           Effects.applyMutationAuras(this);
           Effects.applyPendingBoardingForTurn(this);
@@ -3775,9 +3950,12 @@
           blueprint.meta.special_summon = true;
           blueprint.meta.reconstructed = true;
           blueprint.meta.reconstructed_by = worker.id;
+          blueprint.basic_actions = 0;
+          blueprint.extra_actions = 0;
+          blueprint.used_move_actions = 0;
+          blueprint.used_attack_actions = 0;
           blueprint.move_chances = 0;
           blueprint.attack_chances = 0;
-          blueprint.extra_actions = 0;
           Effects.clearFieldBuffsFromSource(this, blueprint, "reconstruct", null);
           blueprint.meta.granted_effects = [];
           blueprint.meta.field_effects = [];
@@ -3790,6 +3968,7 @@
           worker.meta.reconstruct_uses = reconstructUsedCount(worker) + 1;
           Effects.resetRuntimeForTurn(blueprint);
           Effects.spendActiveCost(worker, cost);
+          markActiveUsed(worker);
           this.emitEvent("ACTIVE_EFFECT_USED", {
             source: worker, target: blueprint, player: p.number,
             data: { id: "reconstruct", cost },
@@ -4080,6 +4259,7 @@
           dst.unit = enemy;
           if (dst.building) dst.coexist_mode = dst.coexist_mode || dst.building.meta?.coexist_mode || "housing";
           Effects.spendActiveCost(grabber, "move");
+          markActiveUsed(grabber);
           this.emitEvent("ACTIVE_EFFECT_USED", {
             source: grabber, target: enemy, player: p.number, data: { id: "grab" },
           });
@@ -4101,6 +4281,7 @@
           if (!pos) return [false, "유닛을 찾을 수 없습니다."];
 
           const owner = unit.owner;
+          markActiveUsed(unit);
           Effects.clearFieldBuffsFromSource(this, unit, "used", null);
           Effects.clearProtectionFromSource(this, unit);
           this.board.remove(unit.id);
@@ -4235,7 +4416,10 @@
           let actor = srcCell[slot];
           if (actor?.category === Category.UNIT && srcCell.building && srcCell.building.boarded_unit_id === actor.id) actor = srcCell.building;
           if (!actor || actor.owner !== p.number || !actor.meta?.heal_on_attack) return [false, "치유 효과가 없는 아군 카드입니다."];
-          if (!canPayActiveCost(actor, "attack")) return [false, "공격기회가 없습니다."];
+          if (!canUseActiveEffect(actor)) return [false, "이 카드는 이번 턴에 이미 액티브 효과를 사용했습니다."];
+          const activeSpec = activeEffectSpecs(actor).find((s) => s.id === "heal");
+          if (!activeSpec) return [false, "사용할 수 있는 치유 효과가 없습니다."];
+          if (!canPayActiveCost(actor, activeSpec.cost)) return [false, "액티브 효과 소모값을 지불할 수 없습니다."];
           if (!Rules.activeSupportTargets(this.board, sr, sc, p.number, "heal").some(([rr, cc]) => rr === r && cc === c)) {
             return [false, "치유할 수 없는 칸입니다."];
           }
@@ -4249,7 +4433,8 @@
           const target = (targetId !== null ? candidates.find((t) => t.id === targetId) : null) || candidates[0];
           if (!target) return [false, "이미 최대 HP인 카드는 치유할 수 없습니다."];
           const amount = Number(actor.meta.heal_on_attack.value ?? actor.meta.heal_on_attack.amount ?? 2);
-          Effects.spendActiveCost(actor, "attack");
+          if (activeSpec.cost !== "none") Effects.spendActiveCost(actor, activeSpec.cost);
+          markActiveUsed(actor);
           const healed = Effects.healHp(target, amount);
           this.emitEvent("ACTIVE_EFFECT_USED", {
             source: actor, target, player: p.number, data: { id: "heal", amount: healed },
@@ -4267,14 +4452,18 @@
           let actor = srcCell[slot];
           if (actor?.category === Category.UNIT && srcCell.building && srcCell.building.boarded_unit_id === actor.id) actor = srcCell.building;
           if (!actor || actor.owner !== p.number || !actor.meta?.repair_on_attack) return [false, "정비 효과가 없는 아군 카드입니다."];
-          if (!canPayActiveCost(actor, "attack")) return [false, "공격기회가 없습니다."];
+          if (!canUseActiveEffect(actor)) return [false, "이 카드는 이번 턴에 이미 액티브 효과를 사용했습니다."];
+          const activeSpec = activeEffectSpecs(actor).find((s) => s.id === "repair");
+          if (!activeSpec) return [false, "사용할 수 있는 정비 효과가 없습니다."];
+          if (!canPayActiveCost(actor, activeSpec.cost)) return [false, "액티브 효과 소모값을 지불할 수 없습니다."];
           if (!Rules.activeSupportTargets(this.board, sr, sc, p.number, "repair").some(([rr, cc]) => rr === r && cc === c)) {
             return [false, "정비할 수 없는 칸입니다."];
           }
           const building = this.board.cell(r, c).building;
           if (!building || building.owner !== p.number) return [false, "아군 건물만 정비할 수 있습니다."];
           const amount = Number(actor.meta.repair_on_attack.value ?? actor.meta.repair_on_attack.amount ?? 3);
-          Effects.spendActiveCost(actor, "attack");
+          if (activeSpec.cost !== "none") Effects.spendActiveCost(actor, activeSpec.cost);
+          markActiveUsed(actor);
           const healed = Effects.healHp(building, amount);
           this.emitEvent("ACTIVE_EFFECT_USED", {
             source: actor, target: building, player: p.number, data: { id: "repair", amount: healed },
@@ -4283,6 +4472,59 @@
             source: actor, target: building, player: p.number, data: { amount: healed },
           });
           return [true, `정비: ${building.name} HP+${healed} (현재 ${building.hp}/${building.max_hp})`];
+        }
+
+        activeSnipe(sr, sc, r, c, targetId = null) {
+          const p = this.currentPlayer();
+          if (this.phase !== Phase.PLAY) return [false, "플레이 페이즈가 아닙니다."];
+          const srcCell = this.board.cell(sr, sc);
+          const actor = srcCell.unit;
+          if (!actor || actor.owner !== p.number || !actor.meta?.active_snipe) {
+            return [false, "액티브 저격 효과가 없는 아군 카드입니다."];
+          }
+          if (!canUseActiveEffect(actor)) return [false, "이 카드는 이번 턴에 이미 액티브 효과를 사용했습니다."];
+          const activeSpec = activeEffectSpecs(actor).find((s) => s.id === "active_snipe");
+          if (!activeSpec) return [false, "사용할 수 있는 저격 효과가 없습니다."];
+          if (!canPayActiveCost(actor, activeSpec.cost)) return [false, "공격기회가 없습니다."];
+          const pos = this.board.find(actor.id);
+          if (!pos) return [false, "카드를 찾을 수 없습니다."];
+          const dr = Math.abs(r - pos.r), dc = Math.abs(c - pos.c);
+          const range = Math.max(1, Number(actor.meta.active_snipe.range || 3));
+          if ((dr === 0 && dc === 0) || Math.max(dr, dc) > range || !(dr === 0 || dc === 0 || dr === dc)) {
+            return [false, "저격 사거리 밖입니다."];
+          }
+          if (!Rules.activeSnipeTargets(this.board, sr, sc, p.number).some(([rr, cc]) => rr === r && cc === c)) {
+            return [false, "저격할 수 없는 칸입니다."];
+          }
+          const dst = this.board.cell(r, c);
+          let candidates = [dst.unit, dst.building].filter((t) =>
+            t && t.owner !== p.number && canActiveSnipeTarget(actor, t));
+          if (candidates.length === 0) return [false, "저격 대상이 없습니다."];
+          let target = null;
+          if (targetId !== null) target = candidates.find((t) => t.id === targetId) || null;
+          if (!target) {
+            if (candidates.length > 1) return [false, "저격 대상 선택 필요"];
+            target = candidates[0];
+          }
+          if (activeSpec.cost !== "none") Effects.spendActiveCost(actor, activeSpec.cost);
+          markActiveUsed(actor);
+          Effects.clearLimitedStealth(this, actor);
+          const value = Number(actor.meta.active_snipe.value ?? actor.meta.active_snipe.amount ?? actor.atk);
+          const dealt = Effects.damageHp(target, value);
+          this.emitEvent("ACTIVE_EFFECT_USED", {
+            source: actor, target, player: p.number,
+            data: { id: "active_snipe", amount: dealt },
+          });
+          this.emitEvent("DAMAGE_DEALT", {
+            source: actor, target, player: p.number,
+            data: { amount: dealt, kind: "active_snipe" },
+          });
+          const logs = [`액티브 저격: ${actor.name} -> ${target.name} 효과 피해 ${dealt} (DEF 무시)`];
+          if (Effects.isDead(target) && this.board.find(target.id)) {
+            Effects.moveCardToGrave(this, target, "effect", actor);
+            logs.push(`처치: ${target.name}`);
+          }
+          return [true, logs.join("\n")];
         }
 
         useControl(sr, sc) {
@@ -4309,6 +4551,7 @@
             return [false, "기동요새가 이동기회와 공격기회를 모두 가져야 조종할 수 있습니다."];
           }
           unit.meta.control_used_turn = this.turnNumber;
+          markActiveUsed(unit);
           const value = Math.max(0, Number(control.value) || 0);
           let msg = "";
           if (control.id === "extra_action") {
@@ -4408,6 +4651,7 @@
 
           if (cost === "move") Effects.spendMove(attacker);
           else Effects.spendActiveCost(attacker, cost);
+          markActiveUsed(attacker);
           const logs = [`회전: ${attacker.name} (ATK ${attacker.atk})`];
           let hits = 0;
           this.emitEvent("ACTIVE_EFFECT_USED", {
@@ -4708,9 +4952,12 @@
               const cell = this.board.cell(r, c);
               for (const card of [cell.unit, cell.building]) {
                 if (!card || card.owner !== p.number) continue;
+                card.basic_actions = 0;
+                card.extra_actions = 0;
+                card.used_move_actions = 0;
+                card.used_attack_actions = 0;
                 card.move_chances = 0;
                 card.attack_chances = 0;
-                card.extra_actions = 0;
                 if (card.category === Category.BUILDING && card.building_type === BuildingType.MOBILE_FORTRESS) {
                   if (card.meta) {
                     delete card.meta.boarding_base_extra_action_applied;
@@ -4906,7 +5153,7 @@
         const progress = 4 - Math.min(4, aiDistanceToGoal(game.board.find(card.id)?.r ?? 1.5, card.owner));
         return (Number(card.atk) || 0) * 1.3 + (Number(card.hp) || 0) * 0.5 +
           (Number(card.defense) || 0) * 0.3 + ready * 2 + progress * 0.5 +
-          ((behavior === BehaviorType.KNIGHT || behavior === BehaviorType.RIDER) ? 1.5 : 0);
+          ((behavior === BehaviorType.RIDER) ? 1.5 : 0);
       }
       function aiCardValue(card) {
         if (!card) return 0;
@@ -4996,7 +5243,7 @@
         }
         if (target.category === Category.BUILDING) score *= 0.9;
         if (AI_PATCH.fortressFocus && isBoardedFortress(target) && target.owner !== playerNum) score += 12;
-        if (attacker.behavior === BehaviorType.KNIGHT && kill) score += 5;
+        if (killExtraActionValue(attacker) > 0 && kill) score += 5;
         if (attacker.meta?.slaughter && kill) score += 3;
         if (!kill) {
           const counter = Math.max(0, (Number(target.atk) || 0) - (Number(attacker.defense) || 0));
@@ -5030,8 +5277,8 @@
         let score = (before - after) * 2.5 + 1 + (1.5 - Math.abs(mc - 1.5)) * 0.7;
         if (game.board.cell(mr, mc).ash) score -= 2;
         const cardBehavior = boardingBehavior(card);
-        if ((cardBehavior === BehaviorType.RIDER || cardBehavior === BehaviorType.KNIGHT) && !card.moved_this_turn) {
-          score += 4; // 기병/기사는 이동해야 공격할 수 있다
+        if (cardBehavior === BehaviorType.RIDER && !card.moved_this_turn) {
+          score += 4; // 기병은 이동해야 공격할 수 있다
         }
         if (AI.difficulty === "easy") return 1 + Math.random() * 6 + (before - after);
         const sim = aiSimulatedBoard();
@@ -5393,13 +5640,16 @@
         if (card.category === Category.UNIT || card.category === Category.BUILDING) {
           lines.push(`ATK: ${card.atk}  /  HP: ${card.hp}/${card.max_hp}  /  DEF: ${card.defense}/${card.max_defense}`);
           lines.push(`고유: ATK ${innateStat(card,"atk")}  /  HP ${innateStat(card,"hp")}  /  DEF ${innateStat(card,"defense")}`);
-          lines.push(`이동기회: ${card.move_chances}  /  공격기회: ${card.attack_chances}`);
-          if (card.extra_actions) {
-            lines.push(`추가 행동력 획득: ${card.extra_actions} (이동기회+공격기회)`);
-          }
+          const action = actionCapacity(card);
+          lines.push(`행동력: 기본 ${action.basic} + 추가 ${action.extra} = ${action.total} (이동기회+공격기회)`);
+          lines.push(`현재 이동기회: ${card.move_chances}  /  공격기회: ${card.attack_chances}`);
           const behavior = boardingBehavior(card);
           if (behavior) lines.push(`행동: ${BEHAVIOR_LABEL[behavior] || behavior}${isBoardedFortress(card) ? " (탑승)" : ""}`);
-          if (card.building_type) lines.push(`건물: ${card.building_type}`);
+          if (card.building_type) {
+            const label = isTreeCard(card) && card.building_type === BuildingType.NORMAL
+              ? PassiveEffect.FOREST : card.building_type;
+            lines.push(`건물: ${label}`);
+          }
           if (isTreeCard(card) && Number(card.meta.tree_stage || 1) < 3) {
             const stageNum = Number(card.meta.tree_stage || 1);
             lines.push(`성장 상태: ${treeStageLabel(getTreeConfig(card), stageNum) || "-"}`);
@@ -5778,8 +6028,8 @@
         }
         if (actor.attack_chances <= 0) return `${actor.name}: 공격기회가 없습니다.`;
         const behavior = boardingBehavior(actor);
-        if ((behavior === BehaviorType.RIDER || behavior === BehaviorType.KNIGHT) && !actor.moved_this_turn) {
-          return `${actor.name}: 기병/기사 규칙상 이번 턴에 먼저 이동해야 공격할 수 있습니다.`;
+        if (behavior === BehaviorType.RIDER && !actor.moved_this_turn) {
+          return `${actor.name}: 기병 규칙상 이번 턴에 먼저 이동해야 공격할 수 있습니다.`;
         }
         return null;
       }
