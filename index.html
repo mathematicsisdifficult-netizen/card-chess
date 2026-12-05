@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
@@ -653,10 +653,12 @@
         RIDER: "rider",
         ARCHER_CAVALRY: "archer_cavalry",
         HEALER: "healer",
+        MAGE: "mage",
+        SPIRIT: "spirit",
       };
       const BEHAVIOR_LABEL = {
         warrior: "전사", archer: "궁수", rider: "기병",
-        archer_cavalry: "궁기병", healer: "치유사",
+        archer_cavalry: "궁기병", healer: "치유사", mage: "마법사", spirit: "정령",
       };
       const BuildingType = {
         STATUE: "statue",
@@ -668,6 +670,8 @@
       };
       // 나무는 건물의 세부 종류가 아니라 패시브 효과 `숲.`로 판정한다. (이름 충돌 방지)
       const PassiveEffect = { FOREST: "숲." };
+      // 굴착 전차의 임시 공격력: 대상 칸이 행동 주체 기준 몇 행인지에 따라 결정된다.
+      const EXCAVATE_ROW_ATTACK_BONUS = { 1: 1, 2: 2, 3: 3, 4: 4 };
       const DIR_ORTHO = [[1, 0], [-1, 0], [0, 1], [0, -1]];
       const DIR_DIAG = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
       const DIR_8 = [...DIR_ORTHO, ...DIR_DIAG];
@@ -867,6 +871,60 @@
         return card;
       }
 
+      // 녹지화·숲의 사원이 소환하는 고유효과 없는 나무. 덱에는 넣지 않는 전용 템플릿이다.
+      // 씨앗(1/1) → 묘목(2/2, 수용 가능) → 고목(ATK 3 / HP 3 / DEF 3)으로 성장한다.
+      const PLAIN_TREE_TEMPLATE = tmpl("나무", "building", "treelord_elf", {
+        atk: 3, hp: 3, defense: 0, building_type: BuildingType.STATUE, deck_copies: 0,
+        passive_effects: [PassiveEffect.FOREST],
+        effect: "고유효과 없음. 묘목 이상의 성장 단계에서 유닛을 수용할 수 있다.",
+        tree: {
+          atk: 3, hp: 3, defense: 3,
+          mature_building_type: BuildingType.STATUE,
+          behavior: null,
+          stages: [
+            {
+              stage: 1, name: "씨앗", atk: 1, hp: 1, defense: 0,
+              building_type: BuildingType.STATUE, host: false, effects: false,
+            },
+            {
+              stage: 2, name: "묘목", atk: 2, hp: 2, defense: 0,
+              building_type: BuildingType.STATUE, host: true, effects: false,
+            },
+            {
+              stage: 3, name: "", atk: 3, hp: 3, defense: 3,
+              building_type: BuildingType.STATUE, host: true, effects: true, effect: "",
+            },
+          ],
+        },
+      });
+
+      // 도살로 소환되는 고기. 석상 행동규칙을 따르며 능력치는 트리거 유닛의 고유값으로 설정된다.
+      const MEAT_TEMPLATE = tmpl("고기", "building", "slaughter_orc", {
+        atk: 0, hp: 1, defense: 0, building_type: BuildingType.STATUE, deck_copies: 0,
+        keywords: ["meat"], meat: true,
+        effect: "석상. 도살의 트리거가 된 유닛의 고유 ATK/HP를 가진 채 소환된다. 이동·공격 불가.",
+      });
+
+
+
+      // 사제들이 소환하는 정령 유닛. 덱에는 넣지 않는 전용 템플릿이다.
+      const PRIEST_SPIRIT_TEMPLATES = {
+        forest: tmpl("숲의 정령", "unit", "treelord_elf", {
+          atk: 0, hp: 3, defense: 0, behavior: BehaviorType.SPIRIT, deck_copies: 0,
+          effect: "정령. 8방향 1칸 이동, 공격 불가. 이동 1회에 행동력 1을 소모한다.",
+        }),
+        sun: tmpl("태양 정령", "unit", "treelord_elf", {
+          atk: 0, hp: 3, defense: 0, behavior: BehaviorType.SPIRIT, deck_copies: 0,
+          effect: "정령. 8방향 1칸 이동, 공격 불가. 이동 1회에 행동력 1을 소모한다.",
+        }),
+        wind: tmpl("바람 정령", "unit", "treelord_elf", {
+          atk: 0, hp: 3, defense: 0, behavior: BehaviorType.SPIRIT, deck_copies: 0,
+          effect: "정령. 8방향 1칸 이동, 공격 불가. 이동 1회에 행동력 1을 소모한다.",
+        }),
+      };
+
+
+
       const CARD_POOL = {
         orc: {
           unit: [
@@ -874,13 +932,13 @@
             tmpl("오크 궁수", "unit", "orc", { atk: 2, hp: 2, defense: 0, behavior: "archer", effect: "이동 또는 공격 중 하나만 가능." }),
             tmpl("오크 기병", "unit", "orc", { atk: 2, hp: 3, defense: 1, behavior: "rider", effect: "공격 전 이동 필요." }),
             tmpl("오크 기사", "unit", "orc", { atk: 3, hp: 3, defense: 1, behavior: "rider", kill_extra_action: 1, effect: "기병 규칙(공격 전 이동 필요). 적을 처치할 때마다 추가 행동력(이동기회+공격기회)+1." }),
-            tmpl("오크 창병", "unit", "orc", { atk: 3, hp: 3, defense: 3, behavior: "warrior", slaughter: true, effect: "도살: 전투로 적을 처치하면 처치한 적의 고유 HP만큼 회복(한 턴 여러 번 가능)." }),
+            tmpl("오크 창병", "unit", "orc", { atk: 3, hp: 3, defense: 3, behavior: "warrior", slaughter: true, effect: "도살: 전투로 적 유닛을 처치하면 그 자리에 고기를 소환한다." }),
 
           ],
           building: [
-            tmpl("오크 요새", "building", "orc", { atk: 1, hp: 4, defense: 2, building_type: "fortress", effect: "추가 행동력(이동기회+공격기회) 부여 시 공격 가능." }),
-            tmpl("오크 천막", "building", "orc", { atk: 0, hp: 3, defense: 1, building_type: "tent", effect: "추가 행동력(이동기회+공격기회) 부여 시 이동 가능." }),
-            tmpl("오크 석상", "building", "orc", { atk: 0, hp: 5, defense: 3, building_type: "statue", effect: "이동/공격/추가 행동력 불가." }),
+            tmpl("오크 요새", "building", "orc", { atk: 1, hp: 4, defense: 2, building_type: "fortress", effect: "아군의 턴마다 공격기회 1(8방향, 사거리 1). 이동 불가. 추가 행동력으로 규칙이 바뀌지 않고 지정 대상이 될 수 없다." }),
+            tmpl("오크 천막", "building", "orc", { atk: 0, hp: 3, defense: 1, building_type: "tent", effect: "아군의 턴마다 이동기회 1(8방향, 사거리 1). 공격 불가. 추가 행동력으로 규칙이 바뀌지 않고 지정 대상이 될 수 없다." }),
+            tmpl("오크 석상", "building", "orc", { atk: 0, hp: 5, defense: 3, building_type: "statue", effect: "이동/공격 불가. 추가 행동력 지정 대상이 될 수 없고, 받아도 행동하지 않는다." }),
             // 규칙 예시 카드: 기본 덱에는 넣지 않고, 효과 엔진 확인/향후 덱 구성용으로 정의한다.
             tmpl("오크 결속 탑", "building", "orc", {
               atk: 0, hp: 4, defense: 1, building_type: "fortress", deck_copies: 0,
@@ -964,7 +1022,7 @@
             tmpl("인간 전사", "unit", "human", { atk: 2, hp: 3, defense: 1, behavior: "warrior", effect: "기본 전사." }),
             tmpl("인간 궁수", "unit", "human", { atk: 2, hp: 2, defense: 0, behavior: "archer", effect: "이동 또는 공격 중 하나만 가능." }),
             tmpl("인간 기사", "unit", "human", { atk: 2, hp: 3, defense: 1, behavior: "rider", kill_extra_action: 1, effect: "기병 규칙(공격 전 이동 필요). 적을 처치할 때마다 추가 행동력(이동기회+공격기회)+1." }),
-            tmpl("인간 도살꾼", "unit", "human", { atk: 3, hp: 3, defense: 3, behavior: "warrior", slaughter: true, effect: "도살: 전투로 적을 처치하면 처치한 적의 고유 HP만큼 회복(한 턴 여러 번 가능)." }),
+            tmpl("인간 도살꾼", "unit", "human", { atk: 3, hp: 3, defense: 3, behavior: "warrior", slaughter: true, effect: "도살: 전투로 적 유닛을 처치하면 그 자리에 고기를 소환한다." }),
 
             tmpl("인간 기병", "unit", "human", { atk: 2, hp: 3, defense: 1, behavior: "rider", effect: "공격 전 이동 필요." }),
           ],
@@ -1058,54 +1116,53 @@
           unit: [
             tmpl("double blade", "unit", "slaughter_orc", {
               atk: 3, hp: 3, defense: 0, behavior: "warrior", slaughter: true,
-              effect: "도살: 전투로 적을 처치하면 처치한 적의 고유 HP만큼 회복.",
+              effect: "도살: 전투로 적 유닛을 처치하면 그 자리에 고기를 소환한다.",
             }),
             tmpl("wolf hunter", "unit", "slaughter_orc", {
               atk: 2, hp: 2, defense: 0, behavior: "rider", slaughter: true,
-              effect: "도살: 공격 전 이동 필요. 처치한 적의 고유 HP만큼 회복.",
+              effect: "도살: 공격 전 이동 필요. 전투로 적 유닛을 처치하면 그 자리에 고기를 소환한다.",
             }),
             tmpl("갈고리 투척자", "unit", "slaughter_orc", {
               atk: 2, hp: 1, defense: 0, behavior: "archer", slaughter: true,
-              effect: "도살: 이동 또는 공격 중 하나만 가능. 처치한 적의 고유 HP만큼 회복.",
+              effect: "도살: 이동 또는 공격 중 하나만 가능. 전투로 적 유닛을 처치하면 그 자리에 고기를 소환한다.",
             }),
           ],
           building: [
-            tmpl("피의 대장간", "building", "slaughter_orc", {
-              atk: 0, hp: 3, defense: 0, building_type: "statue",
-              effect: "아군이 도살 효과를 발동할 때마다, 발동한 아군 유닛에게 ATK+1을 영구 부여. (턴당 1회)",
+            tmpl("늑대 푸줏간", "building", "slaughter_orc", {
+              atk: 0, hp: 3, defense: 0, building_type: BuildingType.STATUE,
+              effect: "아군의 턴마다 한 번 해체할 수 있다. 해체한 고기의 고유 공격력만큼 아군 유닛에게 영구 부여한다.",
+              butcher_dismantle: { cost: "none", stat: "atk", label: "해체" },
             }),
-            tmpl("돼지 마구간", "building", "slaughter_orc", {
-              atk: 0, hp: 3, defense: 0, building_type: "statue",
-              effect: "아군이 도살 효과를 발동할 때마다 아군 기병 유닛에게 DEF+1 필드 버프를 누적 부여. (턴당 1회)",
-              field_buff: {
-                stat: "defense", value: 0, target_kinds: ["unit"],
-                target_behavior: "rider", effect_tag: "pig_stable_def",
-              },
+            tmpl("돼지 푸줏간", "building", "slaughter_orc", {
+              atk: 0, hp: 3, defense: 0, building_type: BuildingType.STATUE,
+              effect: "아군의 턴마다 한 번 해체할 수 있다. 해체한 고기의 고유 체력만큼 아군 유닛에게 영구 부여한다.",
+              butcher_dismantle: { cost: "none", stat: "max_hp", label: "해체" },
             }),
-            tmpl("불결한 푸주간", "building", "slaughter_orc", {
-              atk: 0, hp: 3, defense: 0, building_type: "tower",
-              effect: "아군이 도살 효과를 발동할 때마다 자신의 ATK+1과 추가 행동력+1(이동기회+공격기회)을 얻는다. (턴당 1회)",
+            tmpl("오크 푸줏간", "building", "slaughter_orc", {
+              atk: 0, hp: 3, defense: 0, building_type: BuildingType.STATUE,
+              effect: "이 카드가 필드에 있는 한, 적에게 처치·파괴된 모든 아군 유닛은 도살되어 아군 소유의 고기로 소환된다.",
+              slaughter_on_ally_death: true,
             }),
           ],
           magic: [
             tmpl("내장 손질", "magic", "slaughter_orc", {
-              effect: "지정 공격 마법. 최대 HP가 아닌 적 유닛 1장을 파괴한다. 도살 트리거를 사건당 1회 발동시킨다.(아군만)",
-              spell: "destroy_unit", spell_value: 0, target_kinds: ["unit"], trigger_slaughter: true,
+              effect: "지정 공격 마법. 최대 HP가 아닌 적 유닛 1장을 파괴한다. 비전투 파괴이므로 도살은 발동하지 않는다.",
+              spell: "destroy_unit", spell_value: 0, target_kinds: ["unit"],
             }),
             tmpl("뼈와 살", "magic", "slaughter_orc", {
-              effect: "너프. 피해를 입은 적 유닛과 아군 유닛을 각각 지정한다. 적을 마법 파괴한 뒤 그 고유 HP만큼 아군 유닛에 ATK를 영구 부여한다. 도살 트리거를 사건당 1회 발동시킨다.(아군만, 지정 아군 제외)",
+              effect: "너프. 피해를 입은 적 유닛과 아군 유닛을 각각 지정한다. 적을 마법 파괴한 뒤 그 고유 HP만큼 아군 유닛에 ATK를 영구 부여한다. 비전투 파괴이므로 도살은 발동하지 않는다.",
               spell: "slaughter_grant", stat: "atk", target_kinds: ["unit"],
-              secondary_target: { side: "ally", kinds: ["unit"] }, trigger_slaughter: true,
+              secondary_target: { side: "ally", kinds: ["unit"] },
             }),
             tmpl("덫", "magic", "slaughter_orc", {
-              effect: "소환 마법. 석상 타입 건물(0/1). 전투로 처치될 때 처치한 유닛/건물을 처치한다. 도살 트리거를 사건당 1회 발동시킨다.(아군만)",
+              effect: "소환 마법. 석상 타입 건물(0/1). 전투로 처치될 때 처치한 유닛/건물을 처치한다. 도살은 발동하지 않는다.",
               magic_type: "summon",
               summon_as: {
                 name: "덫", category: "building", race: "slaughter_orc",
                 atk: 0, hp: 1, defense: 0, building_type: "statue",
-                effect: "전투로 처치될 때 공격자를 처치한다. 도살 트리거를 사건당 1회 발동시킨다.(아군만)",
+                effect: "전투로 처치될 때 공격자를 처치한다. 도살은 발동하지 않는다.",
                 trap_retaliation: true, trap_retaliation_kill: true,
-                trigger_slaughter_on_retaliation: true, allow_coexist: true,
+                allow_coexist: true,
               },
             }),
             tmpl("보호", "magic", "slaughter_orc", {
@@ -1118,58 +1175,48 @@
         // 트리로드 엘프: 나무와 함께 운영하는 종족
         treelord_elf: {
           unit: [
-            tmpl("나무 수호자", "unit", "treelord_elf", {
-              atk: 1, hp: 3, defense: 2, behavior: "warrior",
-              effect: "같은 열의 아군 나무를 모든 성장 단계에서 보호한다.",
-              guard_trees: { scope: "same_column", tree_only: true },
+            tmpl("숲의 사제", "unit", "treelord_elf", {
+              atk: 0, hp: 4, defense: 0, behavior: BehaviorType.MAGE,
+              effect: "마법사. 패시브: 이 유닛이 파괴한 적 유닛/건물에 귀환을 발동시킨다. 소환된 나무는 아군 소유. 액티브: 사거리 1 내 아군 유닛/건물 1장에 귀환 부여(중복 불가). 아군 턴 1회, 행동력 1 소모.",
+              return_on_kill: true,
+              priest_return_grant: { cost: "extra_action", range: 1, label: "귀환 부여" },
             }),
-            tmpl("숲의 감시자", "unit", "treelord_elf", {
-              atk: 3, hp: 1, defense: 0, behavior: "archer",
-              effect: "패시브 - 자연의 친구: 수용됨 상태일 때 턴마다 1 회복(적·아군 턴 무관). 액티브 - 공격기회를 소모해 저격(효과 피해, 방어력 무시).",
-              passive_while_housed: true,
-              housed_regen: 1,
-              active_snipe: { value: 3, range: 3, cost: "attack" },
+            tmpl("태양의 사제", "unit", "treelord_elf", {
+              atk: 0, hp: 4, defense: 0, behavior: BehaviorType.MAGE,
+              effect: "마법사. 액티브: 필드 위 아군 유닛/건물 1장을 지정해 HP+1. 아군 턴 1회, 행동력 1 소모.",
+              priest_heal: { cost: "extra_action", value: 1, label: "치유" },
             }),
-            tmpl("숲의 마법사", "unit", "treelord_elf", {
-              atk: 0, hp: 4, defense: 0, behavior: BehaviorType.HEALER,
-              effect: "치유사. 액티브 효과로 사거리 1 내 아군 유닛/건물을 2 회복한다. 공격기회를 소모하지 않고 턴당 1회 발동할 수 있다. 공격할 수 없다.",
-              heal_on_attack: { value: 2, target_side: "ally", target_kinds: ["unit", "building"], cost: "none" },
+            tmpl("바람의 사제", "unit", "treelord_elf", {
+              atk: 0, hp: 4, defense: 0, behavior: BehaviorType.MAGE,
+              effect: "마법사. 액티브: 공존 중이지 않은 아군 바람 사원 1장에 바람 정령(정령, 0/3)을 소환한다. 아군 턴에 1회. 필드의 바람 정령 수가 바람 사원 수 이상이면 사용할 수 없다.",
+              priest_spirit_summon: { cost: "extra_action", building: "바람 사원", spirit: "wind", label: "바람 정령 소환" },
             }),
           ],
           building: [
-            tmpl("바오밥 나무", "building", "treelord_elf", {
-              atk: 5, hp: 5, defense: 0, building_type: "fortress", deck_copies: 2,
-              passive_effects: [PassiveEffect.FOREST],
-              effect: "패시브: 성장 단계를 무시하고 고유 이름·효과·능력치(5/5)로 소환. 요새 규칙 + 추가행동력+1(이동기회+공격기회). 턴 종료 때마다 ATK/HP -1씩 감소하며 ATK 또는 HP가 2 이하가 되면 감소 효과가 중지된다.",
-              tree: {
-                atk: 5, hp: 5, defense: 0,
-                ignore_growth: true,
-                mature_building_type: "fortress",
-                behavior: null,
-                extra_actions: 1,
-                mature_meta: { decay: { atk: 1, hp: 1, min_atk: 2, min_hp: 2, stop_at_or_below: true } },
-              },
+            tmpl("태양 사원", "building", "treelord_elf", {
+              atk: 3, hp: 3, defense: 0, building_type: BuildingType.STATUE,
+              allows_unit_coexist: true, coexist_mode: "housing",
+              effect: "패시브: 수용 가능. 액티브: 아군의 턴에 한 번, 지정한 나무의 성장 단계를 고목 상태로 만든다.",
+              temple_growth: { cost: "none" },
             }),
-            tmpl("소나무", "building", "treelord_elf", {
-              atk: 5, hp: 3, defense: 2, building_type: "statue", deck_copies: 2,
-              passive_effects: [PassiveEffect.FOREST],
-              effect: "성장 완료 턴에 ATK+2, DEF+2를 획득한다.",
-              tree: { atk: 5, hp: 3, defense: 2, mature_building_type: "statue", behavior: null },
+            tmpl("숲의 사원", "building", "treelord_elf", {
+              atk: 3, hp: 3, defense: 0, building_type: BuildingType.STATUE,
+              allows_unit_coexist: true, coexist_mode: "housing",
+              effect: "패시브: 수용 가능. 액티브: 아군의 턴에 한 번, 빈 칸에 고유효과 없는 나무를 씨앗 상태로 소환한다. 이 나무는 수용·성장 효과만 가진다. 고목의 HP/DEF는 (3/3)이다.",
+              temple_summon: { cost: "none", tree: "plain_tree" },
             }),
-            tmpl("향기로운 나무", "building", "treelord_elf", {
-              atk: 3, hp: 3, defense: 0, building_type: "statue", deck_copies: 2,
-              passive_effects: [PassiveEffect.FOREST],
-              effect: "매 턴 한 번, 상하좌우 사거리 1의 적을 다음 턴 종료까지 무기력하게 한다.",
-              tree: {
-                mature_building_type: "statue",
-                mature_meta: { aura_powerless: { range: 1, duration: "next_opponent_end" } },
-              },
+            tmpl("바람 사원", "building", "treelord_elf", {
+              atk: 3, hp: 3, defense: 0, building_type: BuildingType.STATUE,
+              allows_unit_coexist: true, coexist_mode: "housing",
+              effect: "패시브: 수용 가능. 액티브: 아군의 턴에 한 번, 아군 유닛 1장에게 추가 행동력(이동기회+공격기회)+1을 부여한다.",
+              temple_extra_action: { cost: "none", value: 1 },
             }),
           ],
           magic: [
-            tmpl("숲의 보호", "magic", "treelord_elf", {
-              effect: "버프 마법. 지정한 아군 유닛에게 제한 은신을 부여한다. 제한 은신은 그 유닛이 공격을 시작할 때 해제된다.",
-              spell: "limited_stealth", target_kinds: ["unit"], deck_copies: 2,
+            tmpl("녹지화", "magic", "treelord_elf", {
+              effect: "공간마법, 소환마법. 선택한 행의 모든 빈칸에 고유효과 없는 나무(3/3)를 씨앗 상태로 소환한다. 단, 그 행에 적군 카드가 존재하면 사용할 수 없다.",
+              magic_type: "space_summon", space_target: true,
+              space_effect: { kind: "tree_row", tree: "plain_tree" }, deck_copies: 2,
             }),
             tmpl("과속성장", "magic", "treelord_elf", {
               effect: "버프 마법. 지정한 아군 나무를 즉시 고유 이름·효과·능력치(3/3)로 성장 완료시킨다.",
@@ -1203,33 +1250,50 @@
             }),
           ],
           building: [
-            tmpl("화염 전차", "building", "pilot_dwarf", {
-              atk: 2, hp: 2, defense: 2, building_type: "mobile_fortress",
+            tmpl("돌진 전차", "building", "pilot_dwarf", {
+              atk: 4, hp: 4, defense: 4, building_type: "mobile_fortress",
               coexist_mode: "boarding", deck_copies: 2,
-              effect: "탑승 시 일반 공격이 관통 효과를 가진다. 관통 피해/사거리는 일반 공격과 같다.",
-              boarding_effects: ["pierce"],
+              keywords: ["demolition:2"], demolition: 2,
+              passive_effects: ["demolition"],
+              boarding_effects: ["siege", "advance_only", "overkill"],
+              effect: "패시브: 철거+2. 탑승 시 패시브: 공성, 전진만 가능, 압살.",
             }),
-            tmpl("쾌속 전차", "building", "pilot_dwarf", {
-              atk: 3, hp: 1, defense: 2, building_type: "mobile_fortress",
+            tmpl("굴착 전차", "building", "pilot_dwarf", {
+              atk: 1, hp: 6, defense: 2, building_type: "mobile_fortress",
               coexist_mode: "boarding", deck_copies: 2,
-              effect: "탑승 중 추가 행동력 +1(이동기회+공격기회)을 추가로 획득한다. (아군의 턴마다 지급되는 기본 1회에 합산)",
-              boarding_effects: ["extra_action"],
+              keywords: ["demolition:2"], demolition: 2,
+              passive_effects: ["demolition"],
+              boarding_effects: ["siege", "excavate"],
+              excavate: { row_bonus: { ...EXCAVATE_ROW_ATTACK_BONUS } },
+              effect: "패시브: 철거+2. 탑승 시 공성. 탑승 시 액티브: 추가 소모 없이 이동가능 범위의 빈칸을 굴착한다. 그 칸의 행에 따라 임시 공격력을 얻고, 다음 공격을 한 번 강화한다.",
             }),
             tmpl("칼날 전차", "building", "pilot_dwarf", {
-              atk: 2, hp: 2, defense: 2, building_type: "mobile_fortress",
+              atk: 2, hp: 4, defense: 4, building_type: "mobile_fortress",
               coexist_mode: "boarding", deck_copies: 2,
-              effect: "탑승 시 이동기회 1을 소모해 회전할 수 있다. (기병 규칙 적용)",
-              boarding_effects: ["spin"],
+              keywords: ["demolition:2"], demolition: 2,
+              passive_effects: ["demolition"],
+              boarding_effects: ["siege", "spin"],
+              effect: "패시브: 철거+2. 탑승 시 공성. 탑승 시 이동기회 1을 소모해 회전할 수 있다. (기병 규칙 적용)",
             }),
           ],
           magic: [
-            tmpl("기름칠", "magic", "pilot_dwarf", {
-              effect: "버프. 아군 건물 1장에게 추가 행동력 +1(이동기회+공격기회)을 부여한다.",
-              spell: "lubricate", target_kinds: ["building"], deck_copies: 2,
+            tmpl("퇴거명령", "magic", "pilot_dwarf", {
+              effect: "광역 너프. 아군의 플레이 턴에 사용하고 다음 턴(적 턴)에 발동한다. 적의 모든 공존 가능 건물에 퇴거 표식을 남기며, 표식이 남은 건물이 유닛과 공존하면 강제로 분리한다.",
+              magic_type: "delayed_global", spell: "eviction_order", trigger_delay: 1,
+              deck_copies: 2,
             }),
-            tmpl("인공지능", "magic", "pilot_dwarf", {
-              effect: "버프. 미 탑승 아군 기동요새 1장을 기병 유닛으로 간주한다. 탑승중 효과가 트리거될 수 있다.",
-              spell: "ai_unlock", target_kinds: ["building"], deck_copies: 2,
+            tmpl("강제 철거", "magic", "pilot_dwarf", {
+              effect: "지정 마법. 아군의 플레이 턴에 적 건물 1장을 파괴한다. 공존 중인 건물이면 유닛을 강제 분리한 뒤 파괴한다.",
+              spell: "destroy_building", target_kinds: ["building"], deck_copies: 2,
+            }),
+            tmpl("just sit", "magic", "pilot_dwarf", {
+              effect: "소환 마법. 미 탑승 아군 탑승 요새 1장을 지정한다. 고유 능력이 없는 견습 조종사(2/2+2, 전사)를 그 요새에 탑승시킨다.",
+              magic_type: "summon", summon_on: "unboarded_mobile_fortress", deck_copies: 2,
+              summon_as: {
+                name: "견습 조종사", category: "unit", race: "pilot_dwarf",
+                atk: 2, hp: 2, defense: 2, behavior: "warrior",
+                effect: "고유 능력이 없는 견습 조종사.", allow_coexist: true,
+              },
             }),
           ],
         },
@@ -1245,10 +1309,12 @@
           atk: 4, hp: 4, defense: 2, behavior: "warrior", hero: true, not_drawable: true, deck_copies: 0,
         }),
         slaughter_orc: tmpl("갈고리 도살자", "unit", "slaughter_orc", {
-          atk: 4, hp: 4, defense: 4, behavior: "warrior",
-          grab: true, execute: true, grant_execute_all: true,
+          atk: 4, hp: 8, defense: 0, behavior: "warrior",
+          grab: true, corpse_feast: true,
+          keywords: ["slaughter", "corpse_feast"],
+          hero_aura: { keywords: ["slaughter", "corpse_feast"] },
           hero: true, not_drawable: true, deck_copies: 0,
-          effect: "그랩할 수 있다. 모든 아군 유닛에게 도축 효과를 부여한다.",
+          effect: "패시브: 도살과 시체 포식을 모든 아군에게 부여한다. 액티브: 그랩(이동기회 1 소모), 시체 포식(추가 소모 없음).",
         }),
         treelord_elf: tmpl("엔트로드", "unit", "treelord_elf", {
           atk: 5, hp: 5, defense: 0, behavior: "warrior",
@@ -1260,10 +1326,9 @@
           atk: 4, hp: 4, defense: 2, behavior: "rider",
           hero: true, not_drawable: true, deck_copies: 0,
           kill_extra_action: 1,
-          mobile_fortress_extra_action_bonus: 1,
-          building_extra_action_bonus: 1,
+          keywords: ["rampage"], rampage: true,
           boarding_behavior_override: { building_type: "mobile_fortress", from: "rider", to: "rider", kill_extra_action: 1 },
-          effect: "기병 규칙(공격 전 이동 필요) + 적 처치 시 추가행동력+1. 아군의 기동요새가 아군의 턴마다 추가 행동력+1을 받는다. 아군의 기동요새가 탑승 중이면 기병 규칙과 처치 시 추가행동력+1을 따른다.",
+          effect: "기병 규칙(공격 전 이동 필요) + 적 처치 시 추가행동력+1. 패시브 폭주: 아군의 안전제일 효과를 없애고 철거 피해를 유닛에게도 적용한다. 탑승 기동요새는 기병 규칙과 처치 시 추가행동력+1을 따른다.",
         }),
       };
 
@@ -1303,6 +1368,83 @@
         if (!card) return false;
         return (card.keywords && card.keywords.includes(key)) || Boolean(card.meta && card.meta[key]);
       }
+      function removeKeywordEffect(card, key) {
+        if (!card || !hasKeyword(card, key)) return false;
+        if (Array.isArray(card.keywords)) card.keywords = card.keywords.filter((k) => k !== key);
+        if (card.meta) {
+          delete card.meta[key];
+          card.meta[`deleted_${key}`] = true;
+        }
+        return true;
+      }
+      function keywordValue(card, key) {
+        if (!card) return 0;
+        const metaValue = Number(card.meta?.[key]);
+        if (Number.isFinite(metaValue) && metaValue > 0) return metaValue;
+        for (const entry of (Array.isArray(card.keywords) ? card.keywords : [])) {
+          const match = String(entry).match(new RegExp(`^${key}[:=]([0-9]+)$`));
+          if (match) return Math.max(0, Number(match[1]) || 0);
+        }
+        return 0;
+      }
+      function demolitionValue(card) {
+        return keywordValue(card, "demolition") || keywordValue(card, "철거");
+      }
+      function advanceDirection(playerNum) {
+        return playerNum === 1 ? -1 : 1;
+      }
+      function hasAdvance(card, gameRef = game) {
+        return hasEffectiveKeyword(card, "advance", gameRef) || hasEffectiveKeyword(card, "전진", gameRef);
+      }
+      function hasSiege(card, gameRef = game) {
+        return hasEffectiveKeyword(card, "siege", gameRef) || hasEffectiveKeyword(card, "공성", gameRef);
+      }
+      function hasOverkill(card, gameRef = game) {
+        if (!card || !canUsePassiveEffects(card)) return false;
+        return hasEffectiveKeyword(card, "overkill", gameRef) || hasEffectiveKeyword(card, "압살", gameRef);
+      }
+      function hasActiveRampage(gameRef, owner = null) {
+        if (!gameRef?.board) return false;
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const cell = gameRef.board.cell(r, c);
+            for (const card of [cell.unit, cell.building]) {
+              if (!card || (owner !== null && card.owner !== owner)) continue;
+              if (hasKeyword(card, "rampage") || hasKeyword(card, "폭주")) return true;
+            }
+          }
+        }
+        return false;
+      }
+      function hasEffectiveSafetyFirst(card, gameRef = game) {
+        if (!card) return false;
+        if (!hasKeyword(card, "safety_first") && !hasKeyword(card, "안전제일")) return false;
+        if (card.meta?.deleted_safety_first || card.meta?.deleted_안전제일) return false;
+        return !hasActiveRampage(gameRef, card.owner);
+      }
+      function boardingEffectSpecs(card) {
+        const raw = card?.meta?.boarding_effects;
+        if (Array.isArray(raw)) return raw.map((v) => typeof v === "string" ? { id: v } : (v && typeof v === "object" ? v : {}));
+        if (!raw) return [];
+        return [typeof raw === "string" ? { id: raw } : (raw && typeof raw === "object" ? raw : {})];
+      }
+      function hasBoardingKeyword(card, key) {
+        if (!isBoardedFortress(card)) return false;
+        return boardingEffectSpecs(card).some((spec) => {
+          if (spec.id === key || spec.key === key || spec[key]) return true;
+          if (spec.id === "advance_only" && (key === "advance" || key === "전진")) return true;
+          if (spec.id === "overkill" && (key === "overkill" || key === "압살")) return true;
+          return Array.isArray(spec.keywords) && spec.keywords.includes(key);
+        });
+      }
+      function hasEffectiveKeyword(card, key, gameRef = game) {
+        if (!card) return false;
+        const direct = hasKeyword(card, key);
+        if (!direct && !hasBoardingKeyword(card, key)) return false;
+        if (card?.meta?.[`deleted_${key}`]) return false;
+        if ((key === "safety_first" || key === "안전제일") && hasActiveRampage(gameRef, card.owner)) return false;
+        return true;
+      }
 
       // 패시브 효과 판정의 단일 원천. 세부 카테고리(building_type)와 혼동하지 않는다.
       function hasPassiveEffect(card, id) {
@@ -1327,15 +1469,29 @@
       // 액티브가 아닌 모든 카드 효과는 패시브로 취급한다.
       const ACTIVE_EFFECT_KEYS = new Set([
         "heal_on_attack", "repair_on_attack", "control", "active_snipe",
-        "reconstruct", "spin", "grab", "promote",
+        "reconstruct", "spin", "grab", "promote", "dismantle",
+        "temple_growth", "temple_summon", "temple_extra_action",
+        "priest_spirit_summon", "priest_return_grant", "priest_heal", "butcher_dismantle",
+        "corpse_feast",
       ]);
       function activeCostOf(spec) {
         return (typeof game !== "undefined" && spec && Object.prototype.hasOwnProperty.call(spec, "cost"))
           ? (spec.cost || "none")
           : "none";
       }
+      function enforceMageActiveCost(card, specs) {
+        if (!isMage(card)) return specs;
+        // 마법사는 모든 액티브 효과에 행동력 1(이동기회 1 + 공격기회 1)을 지불한다.
+        for (const spec of specs) spec.cost = "extra_action";
+        return specs;
+      }
+      function effectiveActiveCost(card, specId, spec) {
+        const found = activeEffectSpecs(card).find((s) => s.id === specId);
+        return found ? found.cost : activeCostOf(spec);
+      }
       function canUseActiveEffect(card) {
         if (!card) return false;
+        if (isSealed(card)) return false;
         return Number(card.meta?.active_used_turn || 0) !== Number(game?.turnNumber || 0);
       }
       function markActiveUsed(card) {
@@ -1352,7 +1508,7 @@
         if (isStealthed(target)) return false;
         if (hasKeyword(target, "untargetable_by_attack")) return false;
         // 액티브 저격은 전투 피해가 아니라 효과 피해이므로 전투 면역은 막지 않는다.
-        return true;
+        return canMageAffect(attacker, target);
       }
       function isStealthed(card) {
         if (hasKeyword(card, "stealth")) return true;
@@ -1367,8 +1523,80 @@
         if (!(until > 0)) return false;
         return typeof game === "undefined" || game.turnNumber <= until;
       }
-      function isInvincible(card) { return hasKeyword(card, "invincible"); }
+      function isSealed(card) {
+        if (!card?.meta) return false;
+        if (card.meta.sealed === true || card.meta.sealed_until_phase_end === true) return true;
+        const until = Number(card.meta.sealed_until_turn || 0);
+        return until > 0 && (typeof game === "undefined" || game.turnNumber <= until);
+      }
+      function isTemporarilyInvincible(card) {
+        const spec = card?.meta?.temporary_invincible;
+        if (!spec) return false;
+        const now = Number(game?.turnNumber || 0);
+        const start = Number(spec.start_turn || 0);
+        const until = Number(spec.expires_turn || 0);
+        if (start > 0 && now < start) return false;
+        return !(until > 0 && now >= until);
+      }
+      function isInvincible(card) { return hasKeyword(card, "invincible") || isTemporarilyInvincible(card); }
       function hasMagicResist(card) { return hasKeyword(card, "magic_resist"); }
+      function isMage(card) {
+        return Boolean(card && card.category === Category.UNIT && card.behavior === BehaviorType.MAGE);
+      }
+      function isSpirit(card) {
+        return Boolean(card && card.category === Category.UNIT && card.behavior === BehaviorType.SPIRIT);
+      }
+      function isMeat(card) {
+        return Boolean(card && hasKeyword(card, "meat"));
+      }
+      function hasCorpseFeast(card) {
+        return Boolean(card && (hasKeyword(card, "corpse_feast") || hasKeyword(card, "시체포식")));
+      }
+      function grantKeywordToCard(card, key) {
+        if (!card || hasKeyword(card, key)) return false;
+        if (Array.isArray(card.keywords)) card.keywords.push(key);
+        if (card.meta) card.meta[key] = true;
+        return true;
+      }
+      function hasReturn(card) {
+        return Boolean(card && hasKeyword(card, "return"));
+      }
+      function grantReturnKeyword(card) {
+        if (!card || hasReturn(card)) return false;
+        if (!Array.isArray(card.keywords)) card.keywords = [];
+        card.keywords.push("return");
+        card.meta.return = true;
+        return true;
+      }
+      function hasEvictionMark(card) {
+        return Boolean(card?.meta?.eviction_marked);
+      }
+      function isEvictionCapableBuilding(card) {
+        if (!card || card.category !== Category.BUILDING) return false;
+        const mode = card.meta?.coexist_mode;
+        if (["housing", "boarding", "special", "merge", "synthesis"].includes(mode)) return true;
+        return Boolean(card.meta?.allows_unit_coexist || card.meta?.coexist_accepts || card.meta?.accepts);
+      }
+      const PASSIVE_GRANT_SPELLS = new Set([
+        "grant_permanent", "grant_keyword", "protect", "race_buff",
+        "ai_unlock", "tree_sacrifice", "slaughter_grant",
+      ]);
+      function magicEffectKind(spellCard) {
+        return PASSIVE_GRANT_SPELLS.has(spellCard?.meta?.spell) ? "passive" : "active";
+      }
+      function compareEffectPriority(a, b, activePlayerNum) {
+        const layerA = a.kind === "active" ? 0 : 1;
+        const layerB = b.kind === "active" ? 0 : 1;
+        if (layerA !== layerB) return layerA - layerB;
+        const ownerA = a.owner === activePlayerNum ? 0 : 1;
+        const ownerB = b.owner === activePlayerNum ? 0 : 1;
+        if (ownerA !== ownerB) return ownerA - ownerB;
+        return (a.seq || 0) - (b.seq || 0);
+      }
+      // 마법사의 공격·액티브·패시브는 마법 저항 카드에 영향을 줄 수 없다.
+      function canMageAffect(source, target) {
+        return !isMage(source) || !hasMagicResist(target);
+      }
       function immuneCombatDamage(card) { return hasKeyword(card, "immune_combat_damage"); }
 
       // Single source of truth for coexist compatibility (used by preview and engine)
@@ -1543,8 +1771,23 @@
       function isHeroSummonLocked(card) {
         return Boolean(card && card.meta?.hero && card.meta.hero_action_locked);
       }
+      function hasFieldHero(owner) {
+        if (!game?.board || owner === null) return false;
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const cell = game.board.cell(r, c);
+            for (const card of [cell.unit, cell.building]) {
+              if (card && card.owner === owner && card.meta?.hero) return true;
+            }
+          }
+        }
+        return false;
+      }
       function canPromote(unit) {
         if (!unit || unit.category !== Category.UNIT || unit.meta?.hero || unit.owner === null) return false;
+        if (hasFieldHero(unit.owner)) return false;
+        if (isSealed(unit)) return false;
+        if (!canMageAffect(unit, unit)) return false;
         if (!HERO_BY_RACE[unit.race]) return false;
         const pos = game.board.find(unit.id);
         if (!pos) return false;
@@ -1566,6 +1809,7 @@
       }
       function canUseControl(unit) {
         if (!unit?.meta?.control || game?.phase !== Phase.PLAY) return false;
+        if (isSealed(unit)) return false;
         if (game.currentPlayer()?.number !== unit.owner) return false;
         if (unit.meta.control_used_turn === game.turnNumber) return false;
         const building = boardingBuildingForUnit(unit);
@@ -1593,10 +1837,14 @@
           if (canUseControl(card)) {
             specs.push({ id: "control", label: "조종", cost: activeCostOf(card.meta.control), mode: "control" });
           }
-          return specs;
+          return enforceMageActiveCost(card, specs);
         }
         if (canPromote(card)) specs.push({ id: "promote", label: "프로모션", cost: "extra_action", mode: "promotion" });
         if (hasGrab(card)) specs.push({ id: "grab", label: "그랩", cost: "move", mode: "grab_select" });
+        if (hasCorpseFeast(card)) {
+          specs.push({ id: "corpse_feast", label: "시체 포식", cost: "none", mode: "active_corpse_feast" });
+        }
+        if (hasDismantleEffect(card)) specs.push({ id: "dismantle", label: "해체", cost: "none", mode: "active_dismantle" });
         if (card.meta?.heal_on_attack) {
           specs.push({ id: "heal", label: "치유", cost: activeCostOf(card.meta.heal_on_attack), mode: "active_heal" });
         }
@@ -1610,10 +1858,90 @@
         if (canUseReconstruct(card)) {
           specs.push({ id: "reconstruct", label: "재건설", cost: "extra_action", mode: "reconstruct" });
         }
-        return specs;
+        if (card.meta?.temple_growth) {
+          specs.push({ id: "temple_growth", label: "고목 성장", cost: activeCostOf(card.meta.temple_growth), mode: "active_growth" });
+        }
+        if (card.meta?.temple_summon) {
+          specs.push({ id: "temple_summon", label: "나무 소환", cost: activeCostOf(card.meta.temple_summon), mode: "active_temple_summon" });
+        }
+        if (card.meta?.temple_extra_action) {
+          specs.push({ id: "temple_extra_action", label: "추가 행동력 부여", cost: activeCostOf(card.meta.temple_extra_action), mode: "active_temple_extra" });
+        }
+        if (card.meta?.priest_spirit_summon) {
+          const spec = card.meta.priest_spirit_summon;
+          specs.push({
+            id: "priest_spirit_summon",
+            label: spec.label || "정령 소환",
+            cost: activeCostOf(spec),
+            mode: "active_priest_summon",
+          });
+        }
+        if (card.meta?.priest_return_grant) {
+          const spec = card.meta.priest_return_grant;
+          specs.push({
+            id: "priest_return_grant",
+            label: spec.label || "귀환 부여",
+            cost: activeCostOf(spec),
+            mode: "active_priest_return",
+          });
+        }
+        if (card.meta?.priest_heal) {
+          const spec = card.meta.priest_heal;
+          specs.push({
+            id: "priest_heal",
+            label: spec.label || "치유",
+            cost: activeCostOf(spec),
+            mode: "active_priest_heal",
+          });
+        }
+        if (card.meta?.butcher_dismantle) {
+          const spec = card.meta.butcher_dismantle;
+          specs.push({
+            id: "butcher_dismantle",
+            label: spec.label || "해체",
+            cost: activeCostOf(spec),
+            mode: "active_butcher_dismantle",
+          });
+        }
+        if (card.meta?.excavate && isBoardedFortress(card) && Number(card.attack_chances || 0) > 0) {
+          specs.push({ id: "excavate", label: "굴착", cost: "none", mode: "active_excavate" });
+        }
+        return enforceMageActiveCost(card, specs);
+      }
+      function excavateRowForOwner(owner, r) {
+        return owner === 1 ? ROWS - r : r + 1;
+      }
+      function excavateRowBonus(card, r) {
+        const table = card?.meta?.excavate?.row_bonus || EXCAVATE_ROW_ATTACK_BONUS;
+        return Math.max(0, Number(table[excavateRowForOwner(card?.owner, r)]) || 0);
+      }
+      // 굴착은 이동기회를 소모하지 않으므로 Rules.moveTargets()와 달리 행동력 검사를 하지 않는다.
+      function excavateTargetCells(board, r, c, playerNum, slot) {
+        const cell = board.cell(r, c);
+        const card = cell[slot];
+        if (!card) return [];
+        const dirs = card.category === Category.BUILDING && card.building_type === BuildingType.TENT
+          ? DIR_8 : DIR_ORTHO;
+        const moveDirs = hasAdvance(card) ? [[advanceDirection(playerNum), 0]] : dirs;
+        const out = [];
+        for (const [dr, dc] of moveDirs) {
+          const nr = r + dr, nc = c + dc;
+          if (!board.inBounds(nr, nc)) continue;
+          const dst = board.cell(nr, nc);
+          if (dst.ash) continue;
+          if (card.category === Category.UNIT) {
+            if (dst.unit === null && (dst.building === null || board.canCoexist(dst.building, card))) out.push([nr, nc]);
+          } else if (isCoexistPair(cell)) {
+            if (dst.unit === null && dst.building === null) out.push([nr, nc]);
+          } else if (dst.building === null && (dst.unit === null || canCoexist(card, dst.unit))) {
+            out.push([nr, nc]);
+          }
+        }
+        return out;
       }
       function canPayActiveCost(card, cost) {
         if (!card) return false;
+        if (isSealed(card)) return false;
         if (isHeroSummonLocked(card)) return false;
         const move = Number(card.move_chances || 0);
         const attack = Number(card.attack_chances || 0);
@@ -1624,16 +1952,8 @@
         if (cost === "extra_action") return move > 0 && attack > 0;
         return false;
       }
-      function hasExecuteEffect(game, attacker) {
-        if (attacker?.meta?.execute && canUsePassiveEffects(attacker)) return true;
-        if (!game || attacker?.owner === null || attacker?.owner === undefined) return false;
-        for (let r = 0; r < ROWS; r++) {
-          for (let c = 0; c < COLS; c++) {
-            const card = game.board.cell(r, c).unit;
-            if (card?.meta?.grant_execute_all && canUsePassiveEffects(card) && card.owner === attacker.owner) return true;
-          }
-        }
-        return false;
+      function hasDismantleEffect(card) {
+        return Boolean(card?.meta?.dismantle);
       }
       function getTreeConfig(cardOrSpec) {
         const raw = cardOrSpec?.meta?.tree || cardOrSpec?.meta?.growth_tree ||
@@ -1696,6 +2016,26 @@
         return startTurn <= currentTurn && currentTurn <= startTurn + n - 1;
       }
 
+      // 건물은 유형별로 사용 가능한 행동 횟수가 고정된다.
+      // 추가 행동력을 받아도 이 한계를 넘지 못하며, 지정 대상이 될 수도 없다.
+      // 탑승 기동요새는 유닛(기병) 규칙을 따르므로 여기서 제한하지 않는다.
+      function buildingActionRule(card) {
+        if (!card || card.category !== Category.BUILDING) return null;
+        if (card.building_type === BuildingType.MOBILE_FORTRESS && isBoardedFortress(card)) return null;
+        if (card.building_type === BuildingType.TENT) return { move: 1, attack: 0 };
+        if (card.building_type === BuildingType.STATUE) return { move: 0, attack: 0 };
+        const fortressLike = card.building_type === BuildingType.FORTRESS ||
+          card.building_type === BuildingType.TOWER ||
+          card.building_type === BuildingType.MOBILE_FORTRESS ||
+          hasPassiveEffect(card, PassiveEffect.FOREST);
+        if (fortressLike) return { move: 0, attack: 1 };
+        return { move: 0, attack: 0 };
+      }
+      function canBeExtraActionTarget(card) {
+        if (!card) return false;
+        if (card.category === Category.UNIT) return true;
+        return buildingActionRule(card) === null;
+      }
       // 행동력 계산의 단일 원천.
       // 기본행동력: 같은 행동 규칙을 가진 카드에게 공통으로 지급되는 (이동기회+공격기회).
       // 추가행동력: 효과로 해당 카드에만 추가 지급되는 (이동기회+공격기회).
@@ -1713,8 +2053,11 @@
         const total = actionCapacity(card).total;
         const usedMove = Math.max(0, Number(card.used_move_actions || 0));
         const usedAttack = Math.max(0, Number(card.used_attack_actions || 0));
-        card.move_chances = Math.max(0, total - usedMove);
-        card.attack_chances = Math.max(0, total - usedAttack);
+        const rule = buildingActionRule(card);
+        const moveLimit = rule ? Math.min(rule.move, total) : total;
+        const attackLimit = rule ? Math.min(rule.attack, total) : total;
+        card.move_chances = Math.max(0, moveLimit - usedMove);
+        card.attack_chances = Math.max(0, attackLimit - usedAttack);
         if (card.behavior === BehaviorType.ARCHER && card.acted) {
           card.move_chances = 0;
           card.attack_chances = 0;
@@ -1866,10 +2209,12 @@
               cell.coexist_mode = "boarding";
               this.applyBoarding(cell.building, card);
               game.markBoardSwitch("boarded", card.owner);
+              Effects.maybeEnforceEviction(game, cell.building);
               return [true, "boarded"];
             }
             cell.unit = card;
             if (cell.building) cell.coexist_mode = cell.coexist_mode || cell.building.meta?.coexist_mode || "housing";
+            Effects.maybeEnforceEviction(game, cell.building);
             return [true, "ok"];
           }
           if (card.category === Category.BUILDING) {
@@ -1886,6 +2231,7 @@
                 cell.coexist_mode = cell.coexist_mode || card.meta?.coexist_mode || "housing";
               }
             }
+            Effects.maybeEnforceEviction(game, cell.building);
             return [true, "ok"];
           }
           return [false, "마법 카드는 필드에 배치할 수 없습니다."];
@@ -2007,7 +2353,12 @@
             return [];
           }
           const res = [];
-          for (const [dr, dc] of DIR_ORTHO) {
+          const dirs = (card.category === Category.BUILDING &&
+            card.building_type === BuildingType.TENT) ||
+            (card.category === Category.UNIT && card.behavior === BehaviorType.SPIRIT)
+            ? DIR_8 : DIR_ORTHO;
+          const moveDirs = hasAdvance(card) ? [[advanceDirection(playerNum), 0]] : dirs;
+          for (const [dr, dc] of moveDirs) {
             const nr = r + dr, nc = c + dc;
             if (!board.inBounds(nr, nc)) continue;
             const dst = board.cell(nr, nc);
@@ -2026,17 +2377,21 @@
         },
         isAttackTargetable(attacker, target) {
           if (!target || !attacker || target.owner === attacker.owner) return false;
+          if (hasSiege(attacker) && target.category !== Category.BUILDING) return false;
+          if (target.category === Category.UNIT && hasEffectiveSafetyFirst(target)) return false;
           if (hasKeyword(target, "untargetable_by_attack")) return false;
           if (immuneCombatDamage(target) && !hasKeyword(attacker, "ignore_combat_immunity")) return false;
           if (isStealthed(target) && !hasKeyword(attacker, "detector")) return false;
-          return true;
+          return canMageAffect(attacker, target);
         },
         canSnipeTarget(attacker, target) {
           if (!target || !attacker || target.owner === attacker.owner) return false;
+          if (hasSiege(attacker) && target.category !== Category.BUILDING) return false;
+          if (target.category === Category.UNIT && hasEffectiveSafetyFirst(target)) return false;
           if (isStealthed(target)) return false;
           if (hasKeyword(target, "untargetable_by_attack")) return false;
           if (immuneCombatDamage(target) && !hasKeyword(attacker, "ignore_combat_immunity")) return false;
-          return true;
+          return canMageAffect(attacker, target);
         },
         pierceStopsOn(card) {
           if (!card) return false;
@@ -2051,7 +2406,8 @@
           else if (cell.building && cell.building.owner === playerNum) attacker = cell.building;
           if (!attacker) return null;
           if (isPowerless(attacker)) return null;
-          if (attacker.category === Category.UNIT && attacker.behavior === BehaviorType.HEALER) return null;
+          if (attacker.category === Category.UNIT &&
+              (attacker.behavior === BehaviorType.HEALER || attacker.behavior === BehaviorType.SPIRIT)) return null;
           if (attacker.meta?.no_attack) return null;
           let dirs = DIR_ORTHO;
           let rng = Math.max(1, Number(attacker.meta?.range || 1));
@@ -2061,6 +2417,7 @@
             if (b === BehaviorType.ARCHER && attacker.acted) return null;
             if (b === BehaviorType.RIDER && !attacker.moved_this_turn) return null;
             if (b === BehaviorType.ARCHER || b === BehaviorType.ARCHER_CAVALRY) dirs = DIR_8;
+            if (b === BehaviorType.MAGE) { dirs = DIR_8; rng = 1; }
           } else if (attacker.category === Category.BUILDING) {
             if (attacker.building_type === BuildingType.STATUE) return null;
             const attackableByType = attacker.building_type === BuildingType.FORTRESS ||
@@ -2069,6 +2426,11 @@
             // 나무는 세부 건물 종류가 아니라 패시브 효과로 공격 가능 여부를 판정한다.
             if (!attackableByType && !hasPassiveEffect(attacker, PassiveEffect.FOREST)) return null;
             if (attacker.attack_chances <= 0) return null;
+            const fortressLike = attacker.building_type === BuildingType.FORTRESS ||
+              attacker.building_type === BuildingType.TOWER ||
+              (attacker.building_type === BuildingType.MOBILE_FORTRESS && !isBoardedFortress(attacker)) ||
+              hasPassiveEffect(attacker, PassiveEffect.FOREST);
+            if (fortressLike) { dirs = DIR_8; rng = 1; }
             const b = boardingBehavior(attacker);
             if (b === BehaviorType.RIDER && !attacker.moved_this_turn) return null;
             if (b === BehaviorType.ARCHER || b === BehaviorType.ARCHER_CAVALRY) dirs = DIR_8;
@@ -2145,15 +2507,19 @@
           if (!actor) return [];
           const healSpec = actor.meta?.heal_on_attack;
           const repairSpec = actor.meta?.repair_on_attack;
-          const isHealer = actor.category === Category.UNIT && actor.behavior === BehaviorType.HEALER && Boolean(healSpec);
+          const isSupportProfile = actor.category === Category.UNIT &&
+            (actor.behavior === BehaviorType.HEALER || isMage(actor)) && Boolean(healSpec);
+          if (!canUseActiveEffect(actor)) return [];
           if (kind === "repair" && !repairSpec) return [];
           if (kind === "heal" && !healSpec) return [];
-          const cost = kind === "repair" ? activeCostOf(repairSpec) : activeCostOf(healSpec);
+          const cost = kind === "repair"
+            ? effectiveActiveCost(actor, "repair", repairSpec)
+            : effectiveActiveCost(actor, "heal", healSpec);
           if (!canPayActiveCost(actor, cost)) return [];
 
           const dirs = DIR_ORTHO;
-          const range = isHealer ? 1 : Math.max(1, Number(actor.meta?.range || 1));
-          const allowedKinds = isHealer ? (healSpec.target_kinds || ["unit", "building"]) : ["unit"];
+          const range = isSupportProfile ? 1 : Math.max(1, Number(actor.meta?.range || 1));
+          const allowedKinds = isSupportProfile ? (healSpec.target_kinds || ["unit", "building"]) : ["unit"];
           const seen = new Set();
           const res = [];
           for (const [dr, dc] of dirs) {
@@ -2163,13 +2529,14 @@
               const dst = board.cell(nr, nc);
               const occupants = [dst.unit, dst.building].filter(Boolean);
               if (kind === "repair") {
-                if (dst.building && dst.building.owner === playerNum) {
+                if (dst.building && dst.building.owner === playerNum && canMageAffect(actor, dst.building)) {
                   const key = `${nr},${nc}`;
                   if (!seen.has(key)) { seen.add(key); res.push([nr, nc]); }
                 }
               } else {
                 for (const target of occupants) {
                   if (target.owner !== playerNum || target.id === actor.id) continue;
+                  if (!canMageAffect(actor, target)) continue;
                   if (!allowedKinds.includes(target.category)) continue;
                   if (kind === "heal" && !isHealable(target)) continue;
                   const key = `${nr},${nc}`;
@@ -2184,7 +2551,9 @@
         activeSnipeTargets(board, r, c, playerNum) {
           const actor = board.cell(r, c).unit;
           if (!actor || actor.owner !== playerNum || !actor.meta?.active_snipe) return [];
-          if (!canPayActiveCost(actor, activeCostOf(actor.meta.active_snipe))) return [];
+          if (!canUseActiveEffect(actor)) return [];
+          const cost = effectiveActiveCost(actor, "active_snipe", actor.meta.active_snipe);
+          if (!canPayActiveCost(actor, cost)) return [];
           const range = Math.max(1, Number(actor.meta.active_snipe.range || 3));
           const seen = new Set();
           const res = [];
@@ -2235,10 +2604,11 @@
           const kinds = normalizeEffectKinds(spellCard.meta?.target_kinds);
           if (kinds && !kinds.includes(target.category)) return false;
           if (hasKeyword(target, "untargetable_by_magic")) return false;
-          if (isInvincible(target) && ["damage_hp", "destroy_unit", "slaughter_grant"].includes(spell)) return false;
-          if (hasMagicResist(target) && ["damage_hp", "debuff", "control", "destroy_unit", "slaughter_grant"].includes(spell)) return false;
+          if (isInvincible(target) && ["damage_hp", "destroy_unit", "destroy_building", "slaughter_grant"].includes(spell)) return false;
+          if (hasMagicResist(target) && ["damage_hp", "debuff", "control", "destroy_unit", "destroy_building", "slaughter_grant"].includes(spell)) return false;
           if (SINGLE_HEAL_SPELLS.includes(spell) && !isHealable(target)) return false;
           if (["destroy_unit", "slaughter_grant"].includes(spell) && !isHealable(target)) return false;
+          if (spell === "extra_action" && !canBeExtraActionTarget(target)) return false;
 
           const allySpells = ["heal_hp", "heal_area", "heal_field", "heal_race", "buff_atk", "extra_action", "buff_def", "grant_keyword", "race_buff", "grant_permanent", "protect", "limited_stealth", "lubricate"];
           if (spell === "ai_unlock") {
@@ -2248,6 +2618,13 @@
           }
           if (["rapid_growth", "tree_sacrifice"].includes(spell)) {
             return isTreeCard(target) && isAlly(target, casterPlayerNum, casterRace);
+          }
+          if (spell === "seal") {
+            if (!isAlly(target, casterPlayerNum, null, ["unit"])) return false;
+            if (target.category !== Category.UNIT) return false;
+            const pos = game?.board?.find(target.id);
+            if (!pos || pos.r > 2) return false;
+            return Number(target.meta?.active_used_turn || 0) !== Number(game?.turnNumber || 0);
           }
           if (allySpells.includes(spell)) {
             const race = spellCard.meta?.target_race || casterRace;
@@ -2260,7 +2637,7 @@
             if (side === "enemy") return target.owner !== casterPlayerNum;
             return true;
           }
-          if (["damage_hp", "debuff", "control", "destroy_unit", "slaughter_grant"].includes(spell)) return target.owner !== casterPlayerNum;
+          if (["damage_hp", "debuff", "control", "destroy_unit", "destroy_building", "slaughter_grant"].includes(spell)) return target.owner !== casterPlayerNum;
           return false;
         },
         magicTargets(game, spellCard, playerNum) {
@@ -2271,7 +2648,6 @@
               if (AREA_HEAL_SPELLS.includes(spellCard.meta?.spell) && !areaHasHealableAlly(game.board, healAreaCoords(game.board, r, c), playerNum)) continue;
               for (const t of [cell.unit, cell.building]) {
                 if (!t) continue;
-                if (spellCard.meta?.spell === "extra_action" && t.category === Category.BUILDING && t.building_type === BuildingType.STATUE) continue;
                 if (Rules.canMagicTarget(spellCard, t, playerNum, game.players[playerNum - 1]?.race || null)) targets.push({ r, c, id: t.id });
               }
             }
@@ -2284,6 +2660,21 @@
           if (!spellCard || spellCard.category !== Category.MAGIC || !game) return [];
           if (spellCard.meta?.magic_type === "summon") return game.summonTargets(spellCard);
           if (spellCard.meta?.space_target !== true) return [];
+          // 녹지화: 행 전체가 대상이다. 적군 카드가 한 장이라도 있으면 그 행은 지정할 수 없다.
+          if (spellCard.meta?.space_effect?.kind === "tree_row") {
+            const out = [];
+            for (let r = 0; r < ROWS; r++) {
+              let hasEnemy = false;
+              const empties = [];
+              for (let c = 0; c < COLS; c++) {
+                const cell = game.board.cell(r, c);
+                if ([cell.unit, cell.building].some((x) => x && x.owner !== playerNum)) hasEnemy = true;
+                if (!cell.unit && !cell.building && !cell.ash) empties.push([r, c]);
+              }
+              if (!hasEnemy) out.push(...empties);
+            }
+            return out;
+          }
           const out = [];
           for (let r = 0; r < ROWS; r++) {
             for (let c = 0; c < COLS; c++) {
@@ -2298,59 +2689,158 @@
         },
       };
 
-      // 도살: 전투 처치 시 처치한 적의 고유 HP만큼 자기 HP 회복 (한 턴 여러 번)
-      function applySlaughter(game, removed, killer) {
+      // 도살: 전투로 적 유닛을 처치하면 그 자리에 고기를 소환한다. 트리거는 처치된 적 유닛.
+      function applySlaughter(game, removed, killer, pos = null) {
         if (!killer || !game.board.find(killer.id)) return;
         if (!canUsePassiveEffects(killer)) return;
         if (!hasKeyword(killer, "slaughter")) return;
-        const amount = innateStat(removed, "hp");
-        const before = killer.hp;
-        killer.hp = Math.min(killer.max_hp, killer.hp + amount);
-        const healed = killer.hp - before;
-        game.emitEvent("SLAUGHTER_HEAL", {
+        if (!removed || removed.category !== Category.UNIT) return;
+
+        const [ok, meat] = game.spawnMeat(removed, killer, pos);
+        game.emitEvent("SLAUGHTER_TRIGGERED", {
           source: removed, target: killer, player: killer.owner,
-          data: { amount: healed, innate_hp: amount, trigger_cause: "combat" }
+          data: {
+            cause: "combat",
+            meat_id: ok ? meat.id : null,
+            innate_atk: innateStat(removed, "atk"),
+            innate_hp: innateStat(removed, "hp"),
+          },
         });
-        game.log(`도살: ${killer.name}이(가) ${removed.name}의 고유 HP ${amount}만큼 회복 (+${healed})`);
+        if (ok) game.log(`도살: ${removed.name}의 고유 ATK ${meat.atk} / HP ${meat.hp} 고기가 처치된 자리에 소환되었다.`);
+        else game.log(`도살: 처치된 자리에 고기를 소환할 수 없습니다.`);
       }
 
-      // 전투가 아닌 파괴(마법/덫 반격 등)도 아군 유닛의 도살 트리거가 될 수 있다.
-      function resolveSlaughterTriggers(game, removed, opts = {}) {
-        if (!game || !removed) return [];
-        const player = opts.triggeringPlayer ?? opts.killer?.owner ?? null;
-        if (player === null) return [];
-        const exclude = new Set(opts.excludeIds || []);
-        const amount = innateStat(removed, "hp");
-        const candidates = [];
+      // 도살은 전투 처치에서만 발동한다. 마법·덫 같은 비전투 파괴는 트리거하지 않는다.
+      function resolveSlaughterTriggers() {
+        return [];
+      }
+
+      // 압살: 적 건물/유닛을 처치한 뒤 그 자리가 비어 있으면 공존체 전체를 그 칸으로 이동한다.
+      // 도살·귀환 등이 같은 칸을 채웠거나 방화로 잿더미가 되면 발동하지 않는다.
+      function applyOverkill(gameRef, removed, killer, pos, cause = "") {
+        if (!pos || !killer || !gameRef?.board) return false;
+        if (!gameRef.board.find(killer.id)) return false;
+        if (removed && removed.owner === killer.owner) return false;
+        if (!hasOverkill(killer, gameRef)) return false;
+        if (!gameRef.board.inBounds(pos.r, pos.c)) return false;
+        const dst = gameRef.board.cell(pos.r, pos.c);
+        if (dst.unit || dst.building || dst.ash) return false;
+        const src = gameRef.board.find(killer.id);
+        const srcCell = gameRef.board.cell(src.r, src.c);
+        if (src.r === pos.r && src.c === pos.c) return false;
+        const moved = [];
+        for (const slot of ["unit", "building"]) {
+          const card = srcCell[slot];
+          if (!card) continue;
+          dst[slot] = card;
+          srcCell[slot] = null;
+          moved.push(card);
+        }
+        if (moved.length === 0) return false;
+        dst.coexist_mode = srcCell.coexist_mode;
+        srcCell.coexist_mode = null;
+        srcCell.locked = false;
+        gameRef.emitEvent("OVERKILL", {
+          source: killer, target: removed, player: killer.owner,
+          data: { from: [src.r, src.c], to: [pos.r, pos.c], cause, moved_ids: moved.map((c) => c.id) },
+        });
+        gameRef.log(`압살: ${killer.name}이(가) 처치한 칸 (${pos.r + 1},${pos.c + 1})으로 이동했다.`);
+        Effects.syncFieldBuffs(gameRef);
+        Effects.syncTreeGuardians(gameRef);
+        Effects.applyMutationAuras(gameRef);
+        Effects.applyHeroBuildingExtraActionBonuses(gameRef);
+        return true;
+      }
+
+
+      // 귀환: 파괴/처치된 카드가 있던 자리에 고유효과 없는 나무(씨앗)를 소환한다.
+      function applyReturn(game, removed, pos = null, opts = {}) {
+        if (!removed || !pos) return;
+        if (!opts.force && !hasReturn(removed)) return;
+        const owner = opts.owner ?? removed.owner;
+        const [ok, tree] = game.spawnEffectTree(pos.r, pos.c, null, {
+          tree: "return_tree", owner,
+        });
+        game.emitEvent("RETURN_TRIGGERED", {
+          source: removed, target: ok ? tree : null, player: owner,
+          data: {
+            cause: "death", r: pos.r, c: pos.c, tree_id: ok ? tree.id : null,
+            forced: Boolean(opts.force), source_id: opts.sourceId ?? null,
+          },
+        });
+        if (ok) game.log(`귀환: ${removed.name}이(가) 있던 자리에 나무(씨앗)가 소환되었다.`);
+        else game.log(`귀환: ${removed.name}이(가) 있던 자리에 나무를 소환할 수 없습니다.`);
+      }
+
+      // 숲의 사제 패시브: 파괴한 적에게 귀환을 강제 발동시킨다. 나무는 사제 소유.
+      function applyPriestReturn(game, removed, killer, pos = null) {
+        if (!killer?.meta?.return_on_kill || !removed || !pos) return;
+        if (!game.board.find(killer.id) || !canUsePassiveEffects(killer)) return;
+        if (removed.owner === killer.owner) return;
+        applyReturn(game, removed, pos, {
+          force: true, owner: killer.owner, sourceId: killer.id,
+        });
+      }
+
+      // 오크 푸줏간: 적에게 죽은 아군 유닛을 아군 소유 고기로 도살한다.
+      function hasOrcButcher(gameRef, owner) {
+        if (!gameRef?.board) return false;
         for (let r = 0; r < ROWS; r++) {
           for (let c = 0; c < COLS; c++) {
-            const card = game.board.cell(r, c).unit;
-            if (!card || exclude.has(card.id)) continue;
-            if (!canUsePassiveEffects(card)) continue;
-            if (!isAlly(card, player, null, ["unit"])) continue;
-            if (!hasKeyword(card, "slaughter") || !game.board.find(card.id)) continue;
-            candidates.push(card);
+            const b = gameRef.board.cell(r, c).building;
+            if (b && b.owner === owner && b.meta?.slaughter_on_ally_death) return true;
           }
         }
-        // 마법·덫으로 유발된 도살은 한 사건당 한 번만 발동한다. (전투 도살은 처치자마다 계속 발동)
-        if (RULE_PATCH.slaughter && opts.once) {
-          candidates.sort((a, b) =>
-            (Number(b.max_hp) - Number(b.hp)) - (Number(a.max_hp) - Number(a.hp)));
-          candidates.length = Math.min(1, candidates.length);
+        return false;
+      }
+      function applyOrcButcher(gameRef, removed, pos = null) {
+        if (!removed || removed.category !== Category.UNIT || !pos) return;
+        let butcher = null;
+        for (let r = 0; r < ROWS && !butcher; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const b = gameRef.board.cell(r, c).building;
+            if (b && b.owner === removed.owner && b.meta?.slaughter_on_ally_death) {
+              butcher = b;
+              break;
+            }
+          }
         }
-        const triggered = [];
-        for (const card of candidates) {
-          const before = card.hp;
-          card.hp = Math.min(card.max_hp, card.hp + amount);
-          const healed = card.hp - before;
-          game.emitEvent("SLAUGHTER_HEAL", {
-            source: removed, target: card, player,
-            data: { amount: healed, innate_hp: amount, trigger_cause: opts.cause || "effect" },
-          });
-          game.log(`도살 트리거(아군만, ${opts.cause || "effect"}): ${card.name} ${removed.name}의 고유 HP ${amount}만큼 회복 (+${healed})`);
-          triggered.push(card);
+        if (!butcher) return;
+        const [ok, meat] = gameRef.spawnMeat(removed, butcher, pos);
+        gameRef.emitEvent("SLAUGHTER_TRIGGERED", {
+          source: removed, target: butcher, player: removed.owner,
+          data: {
+            cause: "orc_butcher", meat_id: ok ? meat.id : null,
+            innate_atk: innateStat(removed, "atk"), innate_hp: innateStat(removed, "hp"),
+          },
+        });
+        if (ok) gameRef.log(`오크 푸줏간: ${removed.name}이(가) 아군 소유 고기로 도살되었다.`);
+      }
+
+      // 같은 자리에 소환을 시도하는 효과가 여러 개일 때만 우선순위를 적용한다.
+      // 대상 제한(은신·마법저항 등)으로 발동 자체가 막히는 경우는 충돌이 아니다.
+      function resolveDeathPassives(game, removed, killer, pos, opts = {}) {
+        const active = game.currentPlayer()?.number ?? null;
+        const entries = [];
+        if (opts.slaughter) {
+          entries.push({ kind: "passive", type: "slaughter", owner: killer?.owner ?? null, seq: 0 });
         }
-        return triggered;
+        if (opts.returnEffect) {
+          entries.push({ kind: "passive", type: "return", owner: removed?.owner ?? null, seq: 1 });
+        }
+        if (opts.priestReturn) {
+          entries.push({ kind: "passive", type: "priest_return", owner: killer?.owner ?? null, seq: 2 });
+        }
+        if (opts.orcButcher) {
+          entries.push({ kind: "passive", type: "orc_butcher", owner: removed?.owner ?? null, seq: 3 });
+        }
+        entries.sort((a, b) => compareEffectPriority(a, b, active));
+        for (const entry of entries) {
+          if (entry.type === "slaughter") applySlaughter(game, removed, killer, pos);
+          else if (entry.type === "return") applyReturn(game, removed, pos);
+          else if (entry.type === "priest_return") applyPriestReturn(game, removed, killer, pos);
+          else if (entry.type === "orc_butcher") applyOrcButcher(game, removed, pos);
+        }
       }
 
       // space 효과: 빈 칸에 적용되는 효과. 처치로 생긴 빈 칸에 발동하는 방화도 여기에 포함된다.
@@ -2511,6 +3001,87 @@
           const b = game.board.cell(pos.r, pos.c).building;
           if (b && b.boarded_unit_id === unit.id) Effects.revertBoarding(b, unit);
         },
+        forceEvictCoexist(game, building, sourceName = "퇴거 표식", force = false) {
+          if (!game || !building || (!force && !hasEvictionMark(building))) return false;
+          const pos = game.board.find(building.id);
+          if (!pos || pos.slot !== "building") return false;
+          const cell = game.board.cell(pos.r, pos.c);
+          const unit = cell.unit;
+          if (!unit) return false;
+          if (building.boarded_unit_id === unit.id) Effects.revertBoarding(building, unit);
+          if (unit.meta) {
+            delete unit.meta.boarded;
+            delete unit.meta.boarded_in;
+          }
+          unit.boarding_origin = null;
+          cell.unit = null;
+          let dest = null, destRC = null;
+          for (const [dr, dc] of [...DIR_ORTHO, ...DIR_DIAG]) {
+            const nr = pos.r + dr, nc = pos.c + dc;
+            if (!game.board.inBounds(nr, nc)) continue;
+            const d = game.board.cell(nr, nc);
+            if (!d.unit && !d.building && !d.ash) { dest = d; destRC = [nr, nc]; break; }
+          }
+          if (!dest) {
+            for (let r = 0; r < ROWS && !dest; r++) {
+              for (let c = 0; c < COLS && !dest; c++) {
+                const d = game.board.cell(r, c);
+                if (!d.unit && !d.building && !d.ash && !(r === pos.r && c === pos.c)) {
+                  dest = d; destRC = [r, c];
+                }
+              }
+            }
+          }
+          if (dest) {
+            dest.unit = unit;
+            dest.coexist_mode = dest.building ? (dest.building.meta?.coexist_mode || "housing") : null;
+          } else {
+            game.players[unit.owner - 1]?.graveyard.push(unit);
+            game.emitEvent("CARD_USED", { source: unit, target: unit, player: unit.owner, data: { cause: "eviction" } });
+          }
+          cell.coexist_mode = cell.building ? (cell.building.meta?.coexist_mode || null) : null;
+          game.emitEvent("FORCED_SEPARATION", {
+            source: building, target: unit, player: building.owner,
+            data: { from: [pos.r, pos.c], to: destRC, sourceName },
+          });
+          game.log(`강제 분리: ${building.name}에서 ${unit.name}이(가) 분리되었다.`);
+          return true;
+        },
+        maybeEnforceEviction(game, building) {
+          if (!game || !building) return false;
+          return Effects.forceEvictCoexist(game, building, "퇴거 표식");
+        },
+        processPendingMagicEffects(game) {
+          const pending = game.pendingMagicEffects || [];
+          if (pending.length === 0) return [];
+          const remain = [];
+          const applied = [];
+          for (const fx of pending) {
+            if (Number(fx.execute_turn || 0) > game.turnNumber) { remain.push(fx); continue; }
+            if (fx.spell !== "eviction_order") continue;
+            const marked = [];
+            for (let r = 0; r < ROWS; r++) {
+              for (let c = 0; c < COLS; c++) {
+                const building = game.board.cell(r, c).building;
+                if (!building || building.owner === fx.caster_owner) continue;
+                if (!isEvictionCapableBuilding(building)) continue;
+                building.meta.eviction_marked = {
+                  source: fx.source_name, caster_owner: fx.caster_owner, turn: game.turnNumber,
+                };
+                marked.push(building);
+              }
+            }
+            for (const building of marked) Effects.forceEvictCoexist(game, building, fx.source_name);
+            game.emitEvent("EVICTION_ORDER_APPLIED", {
+              source: null, target: null, player: fx.caster_owner,
+              data: { marked: marked.length, source_name: fx.source_name },
+            });
+            game.log(`퇴거명령 발동: 적 공존 가능 건물 ${marked.length}장에 퇴거 표식을 남겼다.`);
+            applied.push(fx);
+          }
+          game.pendingMagicEffects = remain;
+          return applied;
+        },
         clearLimitedStealth(game, card) {
           if (!game || !card?.meta?.limited_stealth) return false;
           delete card.meta.limited_stealth;
@@ -2521,13 +3092,14 @@
         grantBasicAction(card, n = 1) {
           grantBasicAction(card, n);
         },
-        grantExtraAction(card, n = 1) {
-          if (!card || (card.category !== Category.UNIT && card.category !== Category.BUILDING)) return;
-          if (card.category === Category.BUILDING && card.building_type === BuildingType.STATUE) return;
+        grantExtraAction(card, n = 1, opts = {}) {
+          if (!card || (card.category !== Category.UNIT && card.category !== Category.BUILDING)) return false;
+          if (opts.targeted && !canBeExtraActionTarget(card)) return false;
           const value = Math.max(0, Number(n) || 0);
-          if (!value) return;
+          if (!value) return false;
           card.extra_actions = Number(card.extra_actions || 0) + value;
           syncActionChances(card);
+          return true;
         },
         applyBoardingEffects(game, building, opts = {}) {
           if (!game || !building?.meta?.boarding_effects) return [];
@@ -2650,7 +3222,12 @@
           card.moved_this_turn = false;
           card.attacked_this_turn = false;
           delete card.meta.active_used_turn;
-          if (card.category === Category.UNIT) grantBasicAction(card, 1);
+          if (card.category === Category.UNIT) grantBasicAction(card, 1); // 전사·정령 등 모든 유닛은 아군 턴마다 기본행동력 1
+          else if (card.category === Category.BUILDING) {
+            // 탑승 기동요새는 별도 경로(grantBoardedFortressTurnExtraAction)에서 지급한다.
+            const rule = buildingActionRule(card);
+            if (rule && (rule.move > 0 || rule.attack > 0)) grantBasicAction(card, 1);
+          }
           syncActionChances(card);
           const treeActions = Number(card.meta?.tree_extra_actions || 0);
           if (treeActions > 0) Effects.grantExtraAction(card, treeActions);
@@ -2810,6 +3387,7 @@
         // 보호: 보호자가 전투 피해를 대신 받는다. 보호자가 파괴되어도 피해가 되돌아오지 않는다.
         addProtection(game, protectedUnit, protector, sourceCard = null) {
           if (!game || !isFieldCard(protectedUnit) || !isFieldCard(protector)) return null;
+          if (!canMageAffect(sourceCard || protector, protectedUnit)) return null;
           if (protector.category !== Category.UNIT) return null;
           if (protectedUnit.owner !== protector.owner) return null;
           if (!game.board.find(protectedUnit.id) || !game.board.find(protector.id)) return null;
@@ -2910,6 +3488,7 @@
             for (let c = 0; c < COLS; c++) {
               for (const card of [game.board.cell(r, c).unit, game.board.cell(r, c).building]) {
                 if (!card || !isHousedUnit(card) || !canUsePassiveEffects(card)) continue;
+                if (!canMageAffect(card, card)) continue;
                 const value = Math.max(0, Number(card.meta?.housed_regen || 0));
                 if (!value) continue;
                 const healed = Effects.healHp(card, value);
@@ -2939,6 +3518,7 @@
                   const cell = game.board.cell(nr, nc);
                   for (const target of [cell.unit, cell.building]) {
                     if (!target || !game.board.find(target.id) || target.owner === source.owner) continue;
+                    if (!canMageAffect(source, target)) continue;
                     target.meta.powerless_until_turn = Math.max(
                       Number(target.meta.powerless_until_turn || 0), until);
                     game.emitEvent("POWERLESS_APPLIED", {
@@ -2965,8 +3545,33 @@
                 for (let c = 0; c < COLS; c++) {
                   const cell = game.board.cell(r, c);
                   if (cell.unit || !isTreeCard(cell.building)) continue;
+                  if (!canMageAffect(hero, cell.building)) continue;
                   game.mutateUnit(cell.building, template, { cause: "mutation_aura", by: hero.id });
                 }
+              }
+            }
+          }
+          for (let hr = 0; hr < ROWS; hr++) {
+            for (let hc = 0; hc < COLS; hc++) {
+              const hero = game.board.cell(hr, hc).unit;
+              const keys = hero?.meta?.hero_aura?.keywords;
+              if (!hero?.meta?.hero || !Array.isArray(keys) || !canUsePassiveEffects(hero)) continue;
+              const granted = [];
+              for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                  const cell = game.board.cell(r, c);
+                  for (const ally of [cell.unit, cell.building]) {
+                    if (!ally || ally.owner !== hero.owner || !game.board.find(ally.id)) continue;
+                    if (!canMageAffect(hero, ally)) continue;
+                    for (const key of keys) if (grantKeywordToCard(ally, key)) granted.push(`${ally.name}:${key}`);
+                  }
+                }
+              }
+              if (granted.length) {
+                game.emitEvent("HERO_AURA_GRANTED", {
+                  source: hero, target: null, player: hero.owner, data: { keywords: keys, granted },
+                });
+                game.log(`영웅 패시브: ${hero.name}이(가) 아군에게 ${keys.join(", ")} 부여`);
               }
             }
           }
@@ -3000,6 +3605,37 @@
             }
           }
         },
+        expireSeals(game, currentTurn) {
+          if (!game) return;
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              for (const card of [game.board.cell(r, c).unit, game.board.cell(r, c).building]) {
+                if (!card?.meta?.sealed_until_phase_end) continue;
+                delete card.meta.sealed_until_phase_end;
+                game.emitEvent("SEALED_ENDED", { source: card, target: card, player: card.owner, data: { turn: currentTurn } });
+                game.log(`봉인 해제: ${card.name}`);
+              }
+            }
+          }
+        },
+        expireTemporaryInvincible(game) {
+          if (!game) return;
+          const active = game.currentPlayer()?.number;
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              for (const card of [game.board.cell(r, c).unit, game.board.cell(r, c).building]) {
+                const spec = card?.meta?.temporary_invincible;
+                if (!spec) continue;
+                const expiredByTime = game.turnNumber >= Number(spec.expires_turn || 0);
+                const expiredByOwner = expiredByTime && Number(spec.owner || 0) === Number(active || 0);
+                if (!expiredByOwner && game.turnNumber <= Number(spec.expires_turn || 0)) continue;
+                delete card.meta.temporary_invincible;
+                game.emitEvent("TEMPORARY_INVINCIBLE_ENDED", { source: card, target: card, player: card.owner, data: {} });
+                game.log(`임시 무적 해제: ${card.name}`);
+              }
+            }
+          }
+        },
         syncTreeGuardians(game) {
           if (!game) return;
           const guardians = [];
@@ -3019,6 +3655,7 @@
               for (const card of [cell.unit, cell.building]) {
                 if (!card || card.id === guardian.id) continue;
                 if (!isAlly(card, guardian.owner, guardian.race)) continue;
+                if (!canMageAffect(guardian, card)) continue;
                 if (spec.tree_only !== false && !isTreeCard(card)) continue;
                 targets.push(card);
               }
@@ -3055,6 +3692,12 @@
         },
         spendMove(card) {
           if (!card) return;
+          // 정령은 이동기회가 아니라 행동력 1(이동기회+공격기회)을 이동마다 소모한다.
+          if (isSpirit(card)) {
+            card.moved_this_turn = true;
+            Effects.spendExtraAction(card, 1);
+            return;
+          }
           const total = actionCapacity(card).total;
           if (Number(card.move_chances || 0) > 0) {
             card.used_move_actions = Math.min(total, Number(card.used_move_actions || 0) + 1);
@@ -3204,6 +3847,7 @@
         },
         grantPermanentEffect(game, target, spec, source, opts = {}) {
           if (!game || !isFieldCard(target) || !game.board.find(target.id)) return null;
+          if (!canMageAffect(source, target)) return null;
           const stat = spec.stat || opts.stat;
           const value = Number(spec.value ?? opts.value ?? 0);
           if (!stat || value === 0 || typeof target[stat] !== "number") return null;
@@ -3288,6 +3932,7 @@
         // 필드 버프: 출처 카드가 필드에 있고 효과가 무력화되지 않은 동안만 유지.
         addFieldBuff(game, source, target, spec) {
           if (!game || !isFieldCard(source) || !isFieldCard(target)) return null;
+          if (!canMageAffect(source, target)) return null;
           if (!game.board.find(source.id) || !game.board.find(target.id)) return null;
           if (!spec || source.meta?.effect_disabled || target.meta?.rejects_field_buffs) return null;
           const stat = spec.stat;
@@ -3433,6 +4078,18 @@
           }
           const pos = game.board.find(card.id);
           const cell = pos ? game.board.cell(pos.r, pos.c) : null;
+          const returnAllowed = hasReturn(card) && canUsePassiveEffects(card) &&
+            !["used", "coexist_collapse", "promotion", "mutation"].includes(cause);
+          const slaughterAllowed = cause === "combat" && killer && game.board.find(killer.id) &&
+            canUsePassiveEffects(killer) && hasKeyword(killer, "slaughter");
+          const priestReturnAllowed = killer?.meta?.return_on_kill &&
+            game.board.find(killer.id) && canUsePassiveEffects(killer) &&
+            card.owner !== killer.owner &&
+            !["used", "coexist_collapse", "promotion", "mutation"].includes(cause);
+
+          const orcButcherAllowed = card.category === Category.UNIT && killer &&
+            card.owner !== killer.owner && !["used", "coexist_collapse", "promotion", "mutation"].includes(cause) &&
+            hasOrcButcher(game, card.owner);
 
           // 필드 버프는 출처 카드가 필드에서 사라지는 순간 제거된다.
           // 제거로 인해 다른 카드가 HP 0이 되면 이 카드의 제거 원인(cause/killer)을 승계한다.
@@ -3445,14 +4102,20 @@
               if (removed.owner) game.players[removed.owner - 1].graveyard.push(removed);
               Effects.clearProtectionFromSource(game, removed);
               game.emitEvent(cause === "combat" ? "KILLED" : "DESTROYED", { source: killer, target: removed, player: killer?.owner ?? null, data: { cause, coexist_collapse: true } });
-              if (cause === "combat") applySlaughter(game, removed, killer);
               if (game.board.find(unit.id)) {
                 unit.hp = 0;
                 Effects.moveCardToGrave(game, unit, "coexist_collapse", killer);
               }
+              resolveDeathPassives(game, removed, killer, pos, {
+                slaughter: slaughterAllowed,
+                returnEffect: returnAllowed,
+                priestReturn: priestReturnAllowed,
+                orcButcher: orcButcherAllowed,
+              });
             }
             if (cell && !cell.unit && !cell.building) cell.coexist_mode = null;
             if (pos && removed) applySpaceEffectsOnKill(game, removed, pos.r, pos.c, killer, cause);
+            applyOverkill(game, removed, killer, pos, cause);
             return removed;
           }
 
@@ -3482,14 +4145,6 @@
                 game.log(`덫 발동: ${victim.name}은 전투 처치로 처리`);
                 victim.hp = 0;
                 Effects.moveCardToGrave(game, victim, "combat", removed);
-                if (removed.meta?.trigger_slaughter_on_retaliation) {
-                  resolveSlaughterTriggers(game, victim, {
-                    triggeringPlayer: removed.owner,
-                    cause: "trap_retaliation",
-                    once: true,
-                    excludeIds: [victim.id, removed.id],
-                  });
-                }
               } else {
                 game.log(`덫 발동: ${victim.name}은 마법 카드 파괴로 처리`);
                 victim.hp = 0;
@@ -3498,13 +4153,19 @@
             }
           }
 
-          if (cause === "combat") applySlaughter(game, removed, killer);
+          resolveDeathPassives(game, removed, killer, pos, {
+            slaughter: slaughterAllowed,
+            returnEffect: returnAllowed,
+            priestReturn: priestReturnAllowed,
+            orcButcher: orcButcherAllowed,
+          });
 
           if (cell && !cell.unit && !cell.building) {
             cell.coexist_mode = null;
             cell.locked = false;
           }
           if (pos && removed) applySpaceEffectsOnKill(game, removed, pos.r, pos.c, killer, cause);
+          applyOverkill(game, removed, killer, pos, cause);
           return removed;
         },
       };
@@ -3523,6 +4184,7 @@
           this.eventQueue = [];
           this.processingEvents = false;
           this._removing = new Set();
+          this.pendingMagicEffects = [];
           this._syncingFieldBuffs = false;
           this.view = {
             selectedHandIndex: null,
@@ -3594,43 +4256,7 @@
           });
           this.on("KILLED", (ev, game) => { if (ev.target) game.log(`트리거(처치시): ${ev.target.name}`); });
           this.on("DESTROYED", (ev, game) => { if (ev.target) game.log(`트리거(파괴시): ${ev.target.name}`); });
-          this.on("SLAUGHTER_HEAL", (ev, game) => {
-            const unit = ev.target;
-            const player = ev.player;
-            if (!unit || unit.category !== Category.UNIT || player === null || player === undefined) return;
-            if (!game.board.find(unit.id)) return;
-            for (let r = 0; r < ROWS; r++) {
-              for (let c = 0; c < COLS; c++) {
-                const b = game.board.cell(r, c).building;
-                if (!b || !isAlly(b, player, "slaughter_orc", ["building"])) continue;
-                // 각 건물의 유발 효과는 한 턴에 한 번만 적용한다.
-                if (RULE_PATCH.slaughter && Number(b.meta.slaughter_trigger_turn || 0) === Number(game.turnNumber)) continue;
-                if (RULE_PATCH.slaughter) b.meta.slaughter_trigger_turn = Number(game.turnNumber);
-                if (b.name === "피의 대장간") {
-                  const eff = Effects.grantPermanentEffect(game, unit, { stat: "atk", value: 1 }, b);
-                  if (eff) game.log(`피의 대장간: ${unit.name} ATK+1 영구 부여`);
-                } else if (b.name === "돼지 마구간" && b.meta?.field_buff) {
-                  const spec = b.meta.field_buff;
-                  spec.value = Number(spec.value || 0) + 1;
-                  for (let rr = 0; rr < ROWS; rr++) {
-                    for (let cc = 0; cc < COLS; cc++) {
-                      const rider = game.board.cell(rr, cc).unit;
-                      if (!rider || rider.behavior !== BehaviorType.RIDER) continue;
-                      if (!isAlly(rider, b.owner, b.race, ["unit"])) continue;
-                      Effects.addFieldBuff(game, b, rider, spec);
-                    }
-                  }
-                  game.log(`돼지 마구간: 아군 기병 DEF+1 필드 버프 (현재 +${spec.value})`);
-                } else if (b.name === "불결한 푸주간") {
-                  const eff = Effects.grantPermanentEffect(game, b, { stat: "atk", value: 1 }, b);
-                  if (eff) {
-                    Effects.grantExtraAction(b, 1);
-                    game.log(`불결한 푸주간: ATK+1, 추가 행동력+1`);
-                  }
-                }
-              }
-            }
-          });
+          this.on("SLAUGHTER_TRIGGERED", (ev, game) => { if (ev.source) game.log(`트리거(도살): ${ev.source.name}`); });
           this.on("SPELL_USED", (ev, game) => { if (ev.source) game.log(`트리거(효과시/마법사용): ${ev.source.name}`); });
         }
 
@@ -3653,10 +4279,11 @@
           _nextEffectId = 1;
           this.board = new Board();
           this._removing = new Set();
+          this.pendingMagicEffects = [];
           this._syncingFieldBuffs = false;
           this.players = [
-            { number: 1, race: p1Race, decks: buildDecks(p1Race, 1), hand: [], graveyard: [] },
-            { number: 2, race: p2Race, decks: buildDecks(p2Race, 2), hand: [], graveyard: [] },
+            { number: 1, race: p1Race, decks: buildDecks(p1Race, 1), hand: [], graveyard: [], bonus_draws: [], bonus_draws_remaining: 0 },
+            { number: 2, race: p2Race, decks: buildDecks(p2Race, 2), hand: [], graveyard: [], bonus_draws: [], bonus_draws_remaining: 0 },
           ];
           this.boardSwitch = { player: null, boarded: false, unboarded: false };
           this.currentIdx = 0;
@@ -3676,6 +4303,8 @@
         startTurn() {
           if (this.winner !== null) return;
           const p = this.currentPlayer();
+          Effects.processPendingMagicEffects(this);
+          Effects.expireTemporaryInvincible(this);
           for (let r = 0; r < ROWS; r++) {
             for (let c = 0; c < COLS; c++) {
               const cell = this.board.cell(r, c);
@@ -3710,6 +4339,17 @@
           this.drawDoneThisTurn = false;
           this.clearView();
           const hasAnyDeck = ["unit", "building", "magic"].some((c) => p.decks[c].length > 0);
+          p.bonus_draws = (p.bonus_draws || []).filter((entry) => Number(entry.remaining_turns) > 0);
+          p.bonus_draws_remaining = 0;
+          if (hasAnyDeck) {
+            for (const entry of p.bonus_draws) {
+              if (Number(entry.start_turn) < this.turnNumber) {
+                p.bonus_draws_remaining += Math.max(1, Number(entry.per_turn || 1));
+                entry.remaining_turns = Number(entry.remaining_turns) - 1;
+              }
+            }
+            p.bonus_draws = p.bonus_draws.filter((entry) => Number(entry.remaining_turns) > 0);
+          }
           if (!hasAnyDeck) {
             this.drawDoneThisTurn = true;
             this.phase = Phase.PLAY;
@@ -3721,7 +4361,8 @@
 
         chooseDraw(cat) {
           const p = this.currentPlayer();
-          if (this.phase !== Phase.DRAW || this.drawDoneThisTurn) {
+          const bonusLeft = Math.max(0, Number(p.bonus_draws_remaining || 0));
+          if (this.phase !== Phase.DRAW || (this.drawDoneThisTurn && bonusLeft <= 0)) {
             this.log("드로우 페이즈가 아닙니다.");
             return;
           }
@@ -3731,8 +4372,18 @@
           }
           const card = p.decks[cat].pop();
           p.hand.push(card);
+          const isBonusDraw = this.drawDoneThisTurn;
           this.drawDoneThisTurn = true;
-          this.phase = Phase.PLAY;
+          if (isBonusDraw) {
+            p.bonus_draws_remaining = Math.max(0, bonusLeft - 1);
+            if (p.bonus_draws_remaining <= 0) {
+              this.phase = Phase.PLAY;
+            } else {
+              this.log(`보너스 드로우 기회 ${p.bonus_draws_remaining}회 남음`);
+            }
+          } else if (bonusLeft <= 0) {
+            this.phase = Phase.PLAY;
+          }
           this.emitEvent("DRAW", { source: card, player: p.number, data: { category: cat } });
           this.log(`P${p.number} 드로우: ${card.name} [${cat}]`);
           renderAll();
@@ -3812,6 +4463,20 @@
         summonTargets(spellCard) {
           const spec = spellCard.meta?.summon_as;
           if (!spec || !spec.name) return [];
+          if (spellCard.meta?.summon_on === "unboarded_mobile_fortress") {
+            const out = [];
+            const owner = this.currentPlayer()?.number;
+            for (let r = 0; r < ROWS; r++) {
+              for (let c = 0; c < COLS; c++) {
+                const cell = this.board.cell(r, c);
+                const b = cell.building;
+                if (!b || b.owner !== owner || b.building_type !== BuildingType.MOBILE_FORTRESS) continue;
+                if (cell.unit || cell.ash || isBoardedFortress(b)) continue;
+                out.push([r, c]);
+              }
+            }
+            return out;
+          }
           const temp = createSummonPreview(spellCard, spec);
           temp.owner = this.currentPlayer().number;
           const allowCoexist = Boolean(spec.allow_coexist || spellCard.meta?.allow_coexist_summon);
@@ -3828,6 +4493,45 @@
           return out;
         }
 
+        canPlaceEffectTree(r, c) {
+          if (!this.board.inBounds(r, c)) return false;
+          const cell = this.board.cell(r, c);
+          return !cell.unit && !cell.building && !cell.ash;
+        }
+        // 마법/건물 액티브로 필드 카드가 되는 나무는 덱을 거치지 않고 즉시 인스턴스화한다.
+        spawnEffectTree(r, c, sourceCard = null, opts = {}) {
+          const p = this.currentPlayer();
+          if (!p || this.phase !== Phase.PLAY) return [false, "플레이 페이즈가 아닙니다."];
+          if (!this.canPlaceEffectTree(r, c)) return [false, "나무를 소환할 수 없는 칸입니다."];
+          const kind = opts.tree || "plain_tree";
+          const template = (kind === "plain_tree" || kind === "return_tree")
+            ? PLAIN_TREE_TEMPLATE : null;
+          if (!template) return [false, "소환할 나무 정의가 없습니다."];
+
+          const tree = makeInstance(template, opts.owner ?? p.number);
+          tree.summoned = true;
+          tree.turn_entered = this.turnNumber;
+          tree.meta.summoned_by = sourceCard?.name || null;
+          Effects.initializeTree(this, tree, this.turnNumber);
+          Effects.resetRuntimeForTurn(tree);
+          const [ok, msg] = this.board.place(tree, r, c);
+          if (!ok) return [false, msg];
+
+          Effects.syncFieldBuffs(this);
+          Effects.applyPermanentGrants(this, tree);
+          Effects.syncTreeGuardians(this);
+          this.applySummonEffects(tree);
+          this.emitEvent("CARD_SUMMONED", {
+            source: tree, player: p.number,
+            data: { r, c, by: sourceCard?.id ?? null, from_effect: true },
+          });
+          this.emitEvent("TREE_GROWN", {
+            source: tree, target: tree, player: p.number, data: { stage: 1, previous: 0 },
+          });
+          Effects.applyMutationAuras(this);
+          Effects.applyHeroBuildingExtraActionBonuses(this);
+          return [true, tree];
+        }
         treeSummonTargets(card) {
           if (!card || card.category !== Category.BUILDING || !isTreeCard(card)) return [];
           const cfg = getTreeConfig(card);
@@ -3888,7 +4592,45 @@
           Effects.applyHeroBuildingExtraActionBonuses(this);
           return [true, `소환: ${originalName} -> (${r + 1},${c + 1})`];
         }
-
+        corpseFeastTargets(actorId) {
+          const p = this.currentPlayer();
+          const actor = this.board.find(actorId)?.card;
+          if (!actor || actor.owner !== p.number || !hasCorpseFeast(actor) || !canUseActiveEffect(actor)) return [];
+          const out = [];
+          for (const pl of this.players) {
+            for (const card of (pl?.graveyard || [])) {
+              if (isMeat(card) && !out.some((x) => x.id === card.id)) out.push(card);
+            }
+          }
+          return out;
+        }
+        activeCorpseFeast(actorId, meatId) {
+          const p = this.currentPlayer();
+          if (this.phase !== Phase.PLAY) return [false, "플레이 페이즈가 아닙니다."];
+          const actor = this.board.find(actorId)?.card;
+          if (!actor || actor.owner !== p.number || !hasCorpseFeast(actor)) {
+            return [false, "시체 포식 효과가 없는 아군 카드입니다."];
+          }
+          if (!canUseActiveEffect(actor)) return [false, "이 카드는 이번 턴에 이미 액티브 효과를 사용했습니다."];
+          const meat = this.corpseFeastTargets(actorId).find((card) => card.id === meatId);
+          if (!meat) return [false, "지정할 수 있는 고기가 묘지에 없습니다."];
+          const atkGain = Math.max(0, innateStat(meat, "atk"));
+          const hpGain = Math.max(0, innateStat(meat, "hp"));
+          markActiveUsed(actor);
+          if (atkGain > 0) {
+            Effects.grantTimedBuff(actor, "atk", atkGain, "this_turn", this.turnNumber);
+          }
+          const healed = hpGain > 0 ? Effects.healHp(actor, hpGain) : 0;
+          this.emitEvent("ACTIVE_EFFECT_USED", {
+            source: actor, target: meat, player: p.number,
+            data: { id: "corpse_feast", atk_gain: atkGain, hp_healed: healed },
+          });
+          this.emitEvent("CORPSE_FEAST", {
+            source: actor, target: meat, player: p.number,
+            data: { atk_gain: atkGain, hp_healed: healed },
+          });
+          return [true, `시체 포식: ${meat.name}의 고유 ATK+${atkGain} 임시 획득(턴 종료까지), HP+${healed} 회복`];
+        }
         reconstructableCards(workerId) {
           const p = this.currentPlayer();
           const worker = this.board.find(workerId)?.card;
@@ -3987,7 +4729,7 @@
           if (!specs) return;
           const list = Array.isArray(specs) ? specs : [specs];
           for (const spec of list) {
-            if (!spec) continue;
+            if (!spec || !canMageAffect(card, card)) continue;
             if ((spec.kind === "keyword" || spec.effect === "grant_keyword") && spec.keyword) {
               if (!card.keywords.includes(spec.keyword)) card.keywords.push(spec.keyword);
               card.meta[spec.keyword] = true;
@@ -4005,7 +4747,7 @@
           if (!specs) return;
           const list = Array.isArray(specs) ? specs : [specs];
           for (const spec of list) {
-            if (!spec) continue;
+            if (!spec || !canMageAffect(card, card)) continue;
             if ((spec.kind === "keyword" || spec.effect === "grant_keyword") && spec.keyword) {
               if (!card.keywords.includes(spec.keyword)) card.keywords.push(spec.keyword);
               card.meta[spec.keyword] = true;
@@ -4054,7 +4796,7 @@
           this.applySummonEffects(summoned);
           this.emitEvent("SPELL_USED", {
             source: summoned, target: summoned, player: p.number,
-            data: { spell: "summon", magic_name: originalName },
+            data: { spell: "summon", magic_name: originalName, effect_kind: "active" },
           });
           this.emitEvent("CARD_SUMMONED", {
             source: summoned, player: p.number,
@@ -4118,15 +4860,30 @@
               }
             }
             logs.push(`공간 효과 피해: ${hits.join(", ") || "대상 없음"}`);
+          } else if (effect.kind === "tree_row") {
+            const rowTargets = Rules.spaceTargets(this, spellCard, p.number)
+              .filter(([rr]) => rr === r);
+            if (!rowTargets.length) return [false, "선택한 행에 사용할 수 없습니다. (적군 카드가 있거나 빈 칸이 없습니다.)"];
+            const summoned = [];
+            for (const [rr, cc] of rowTargets) {
+              const [ok, msg] = this.spawnEffectTree(rr, cc, spellCard, { tree: effect.tree });
+              if (!ok) return [false, msg];
+              summoned.push(`${rr + 1},${cc + 1}`);
+            }
+            logs.push(`녹지화: ${r + 1}행 빈칸 ${summoned.length}곳에 나무(씨앗) 소환`);
           } else {
             return [false, `미구현 공간 지정 효과: ${effect.kind}`];
           }
 
           p.hand.splice(handIndex, 1);
           p.graveyard.push(spellCard);
+          this.emitEvent("ACTIVE_EFFECT_USED", {
+            source: spellCard, target: null, player: p.number,
+            data: { id: "magic_space", effect_kind: "active" },
+          });
           this.emitEvent("SPELL_USED", {
             source: spellCard, target: null, player: p.number,
-            data: { space: [r, c], space_effect: effect.kind },
+            data: { space: [r, c], space_effect: effect.kind, effect_kind: "active" },
           });
           logs.push(`마법 카드 사용됨: ${spellCard.name} -> 묘지`);
           return [true, logs.join("\n")];
@@ -4138,6 +4895,7 @@
           const src = this.board.cell(sr, sc);
           const card = src[slot];
           if (!card || card.owner !== p.number) return [false, "아군 카드가 아닙니다."];
+          if (isSealed(card)) return [false, "봉인되어 이동할 수 없습니다."];
           if (isHeroSummonLocked(card)) return [false, "소환된 턴의 영웅은 이동할 수 없습니다."];
           if (card.category === Category.BUILDING && !hasBuildingAct(card)) return [false, "? ??? ???? ?? ??? ? ????."];
           if (slot === "unit" && isCoexistPair(src)) {
@@ -4183,7 +4941,7 @@
               dst.coexist_mode = dst.coexist_mode || dst.building.meta?.coexist_mode || "housing";
             }
           }
-          if (!boardByMove) Effects.spendMove(card);
+          if (!boardByMove || isSpirit(card)) Effects.spendMove(card);
           this.emitEvent("MOVED", { source: card, player: p.number, data: { from: [sr, sc], to: [r, c] } });
           Effects.syncFieldBuffs(this);
           Effects.syncTreeGuardians(this);
@@ -4207,6 +4965,7 @@
             for (let c = 0; c < COLS; c++) {
               const unit = this.board.cell(r, c).unit;
               if (!unit || unit.owner === grabber.owner) continue;
+              if (!canMageAffect(grabber, unit)) continue;
               const sameLine = (r === pos.r || c === pos.c);
               const dist = Math.abs(r - pos.r) + Math.abs(c - pos.c);
               if (sameLine && dist > 0 && dist <= range) out.push({ r, c, id: unit.id });
@@ -4275,12 +5034,15 @@
           if (!unit || unit.category !== Category.UNIT || unit.meta?.hero || unit.owner === null) {
             return [false, "프로모션할 수 없는 유닛입니다."];
           }
+          const owner = unit.owner;
+          if (hasFieldHero(owner)) {
+            return [false, "이미 필드에 영웅이 있어 프로모션할 수 없습니다."];
+          }
           const template = HERO_BY_RACE[unit.race];
           if (!template) return [false, "해당 종족의 영웅이 없습니다."];
           const pos = this.board.find(unit.id);
           if (!pos) return [false, "유닛을 찾을 수 없습니다."];
 
-          const owner = unit.owner;
           markActiveUsed(unit);
           Effects.clearFieldBuffsFromSource(this, unit, "used", null);
           Effects.clearProtectionFromSource(this, unit);
@@ -4366,17 +5128,28 @@
 
         applyDamageToTarget(attacker, target, spend = true) {
           const logs = [];
-          const protector = Effects.getActiveProtector(this, target);
+          const mageAttack = isMage(attacker);
+          let protector = Effects.getActiveProtector(this, target);
+          if (mageAttack && protector && hasMagicResist(protector)) protector = null;
           const damaged = protector || target;
           if (protector) logs.push(`보호 발동: ${target.name} 대신 ${protector.name}가 피해를 받는다.`);
           const beforeHp = damaged.hp;
           const beforeDef = damaged.defense;
-          const executeCandidate = damaged.category === Category.UNIT &&
-            Number(damaged.max_hp || 0) > 0 && Number(damaged.hp) < Number(damaged.max_hp) &&
-            hasExecuteEffect(this, attacker);
-          const res = Effects.damageCombat(damaged, attacker.atk);
-          if (attacker.atk <= 0) {
-            logs.push(`전투 피해 없음: ${attacker.name} ATK 0`);
+          const demo = demolitionValue(attacker);
+          const demolitionApplies = demo > 0 &&
+            (damaged.category === Category.BUILDING || hasActiveRampage(this));
+          const attackBoost = Math.max(0, Number(attacker?.meta?.pending_attack_boost || 0));
+          const amount = Math.max(0, Number(attacker.atk) || 0) +
+            (demolitionApplies ? demo : 0) + attackBoost;
+          const res = mageAttack
+            ? { defense_damage: 0, hp_damage: Effects.damageHp(damaged, amount), absorbed_by_defense: 0, stance_damage: 0 }
+            : Effects.damageCombat(damaged, amount);
+          if (demolitionApplies) logs.push(`철거 +${demo}: ${damaged.name}에게 추가 피해`);
+          if (attackBoost > 0) logs.push(`굴착 임시 공격력 +${attackBoost}: ${attacker.name}의 다음 공격 강화`);
+          if (amount <= 0) {
+            logs.push(`${mageAttack ? "마법 효과" : "전투"} 피해 없음: ${attacker.name} ATK 0`);
+          } else if (mageAttack) {
+            logs.push(`마법 효과 피해: ${damaged.name} HP ${beforeHp}->${Math.max(0, damaged.hp)} (DEF 무시)`);
           } else if (immuneCombatDamage(damaged)) {
             logs.push(`전투 피해 무효: ${damaged.name}은 전투 피해를 받지 않음`);
           } else {
@@ -4385,21 +5158,19 @@
             if (res.hp_damage > 0 || res.defense_damage === 0) parts.push(`HP ${beforeHp}->${Math.max(0, damaged.hp)}`);
             logs.push(`전투 피해: ${damaged.name} ${parts.join(" , ")} (DEF -${res.defense_damage}, HP -${res.hp_damage})`);
           }
-          if (spend) Effects.spendAttack(attacker);
+          if (spend) {
+            Effects.spendAttack(attacker);
+            if (attackBoost > 0) delete attacker.meta.pending_attack_boost;
+          }
           this.emitEvent("ATTACK_DECLARED", { source: attacker, target, player: attacker.owner });
           this.emitEvent("DAMAGE_DEALT", {
             source: attacker, target: damaged, player: attacker.owner,
-            data: { ...res, kind: "combat", redirected_from: protector ? target.id : null },
+            data: { ...res, kind: mageAttack ? "mage_magic" : "combat", redirected_from: protector ? target.id : null },
           });
-          if (executeCandidate && !Effects.isDead(damaged) && this.board.find(damaged.id) &&
-              !isInvincible(damaged)) {
-            damaged.hp = 0;
-            Effects.moveCardToGrave(this, damaged, "combat", attacker);
-            logs.push(`도축: ${damaged.name} 처치`);
-          }
+          const deathCause = mageAttack ? "effect" : "combat";
           if (Effects.isDead(damaged) && this.board.find(damaged.id)) {
-            Effects.moveCardToGrave(this, damaged, "combat", attacker);
-            logs.push(`처치: ${damaged.name}`);
+            Effects.moveCardToGrave(this, damaged, deathCause, attacker);
+            logs.push(mageAttack ? `마법효과로 파괴: ${damaged.name}` : `처치: ${damaged.name}`);
             if (protector) logs.push(`보호 대상 ${target.name}는 피해를 받지 않았다.`);
           }
           if (Effects.isDead(attacker) && this.board.find(attacker.id)) {
@@ -4425,11 +5196,12 @@
           }
           const dstCell = this.board.cell(r, c);
           const spec = actor.meta.heal_on_attack || {};
-          const allowedKinds = actor.behavior === BehaviorType.HEALER
+          const allowedKinds = (actor.behavior === BehaviorType.HEALER || isMage(actor))
             ? (spec.target_kinds || ["unit", "building"])
             : ["unit"];
           const candidates = [dstCell.unit, dstCell.building].filter((t) =>
-            t && t.owner === p.number && t.id !== actor.id && allowedKinds.includes(t.category) && isHealable(t));
+            t && t.owner === p.number && t.id !== actor.id && allowedKinds.includes(t.category) &&
+            canMageAffect(actor, t) && isHealable(t));
           const target = (targetId !== null ? candidates.find((t) => t.id === targetId) : null) || candidates[0];
           if (!target) return [false, "이미 최대 HP인 카드는 치유할 수 없습니다."];
           const amount = Number(actor.meta.heal_on_attack.value ?? actor.meta.heal_on_attack.amount ?? 2);
@@ -4460,7 +5232,9 @@
             return [false, "정비할 수 없는 칸입니다."];
           }
           const building = this.board.cell(r, c).building;
-          if (!building || building.owner !== p.number) return [false, "아군 건물만 정비할 수 있습니다."];
+          if (!building || building.owner !== p.number || !canMageAffect(actor, building)) {
+            return [false, "아군 건물만 정비할 수 있습니다."];
+          }
           const amount = Number(actor.meta.repair_on_attack.value ?? actor.meta.repair_on_attack.amount ?? 3);
           if (activeSpec.cost !== "none") Effects.spendActiveCost(actor, activeSpec.cost);
           markActiveUsed(actor);
@@ -4555,7 +5329,7 @@
           const value = Math.max(0, Number(control.value) || 0);
           let msg = "";
           if (control.id === "extra_action") {
-            Effects.grantExtraAction(building, value);
+            if (!Effects.grantExtraAction(building, value, { targeted: true })) return [false, "발동 할 수 없음."];
             msg = `조종: ${unit.name} -> ${building.name} 추가 행동력(이동기회+공격기회)+${value}`;
           } else {
             const healed = Effects.healHp(building, value);
@@ -4569,6 +5343,372 @@
           });
           return [true, msg];
         }
+        templeSource(sr, sc, specId) {
+          const source = this.board.cell(sr, sc)?.building;
+          const p = this.currentPlayer();
+          if (!source || !p || source.owner !== p.number) return null;
+          if (!source.meta?.[specId] || !canUseActiveEffect(source)) return null;
+          if (!canPayActiveCost(source, activeCostOf(source.meta[specId]))) return null;
+          return source;
+        }
+        activeTempleGrowTree(sr, sc, targetId) {
+          const p = this.currentPlayer();
+          if (!p || this.phase !== Phase.PLAY) return [false, "플레이 페이즈가 아닙니다."];
+          const source = this.templeSource(sr, sc, "temple_growth");
+          if (!source) return [false, "태양 사원의 액티브 효과를 사용할 수 없습니다."];
+          const target = this.board.find(targetId)?.card;
+          if (!target || !isTreeCard(target) || !isAlly(target, p.number, p.race)) {
+            return [false, "아군 나무를 지정하세요."];
+          }
+          if (Number(target.meta?.tree_stage || 0) >= 3) return [false, "이미 고목 상태인 나무입니다."];
+          if (!Effects.applyTreeStage(this, target, 3, {})) return [false, "나무를 성장시킬 수 없습니다."];
+          Effects.spendActiveCost(source, "none");
+          markActiveUsed(source);
+          Effects.syncFieldBuffs(this);
+          Effects.syncTreeGuardians(this);
+          Effects.applyMutationAuras(this);
+          this.emitEvent("ACTIVE_EFFECT_USED", {
+            source, target, player: p.number, data: { id: "temple_growth", stage: 3 },
+          });
+          return [true, `태양 사원: ${target.name}을(를) 고목 상태로 성장시켰다.`];
+        }
+        activeTempleSummonTree(sr, sc, r, c) {
+          const p = this.currentPlayer();
+          if (!p || this.phase !== Phase.PLAY) return [false, "플레이 페이즈가 아닙니다."];
+          const source = this.templeSource(sr, sc, "temple_summon");
+          if (!source) return [false, "숲의 사원의 액티브 효과를 사용할 수 없습니다."];
+          const [ok, spawned] = this.spawnEffectTree(r, c, source, { tree: source.meta.temple_summon.tree });
+          if (!ok) return [false, spawned];
+          Effects.spendActiveCost(source, "none");
+          markActiveUsed(source);
+          this.emitEvent("ACTIVE_EFFECT_USED", {
+            source, target: spawned, player: p.number, data: { id: "temple_summon", r, c },
+          });
+          return [true, `숲의 사원: (${r + 1},${c + 1})에 나무(씨앗)를 소환했다.`];
+        }
+        activeTempleGrantExtraAction(sr, sc, targetId) {
+          const p = this.currentPlayer();
+          if (!p || this.phase !== Phase.PLAY) return [false, "플레이 페이즈가 아닙니다."];
+          const source = this.templeSource(sr, sc, "temple_extra_action");
+          if (!source) return [false, "바람 사원의 액티브 효과를 사용할 수 없습니다."];
+          const target = this.board.find(targetId)?.card;
+          if (!target || target.category !== Category.UNIT || !isAlly(target, p.number, p.race, ["unit"])) {
+            return [false, "아군 유닛을 지정하세요."];
+          }
+          const value = Math.max(0, Number(source.meta.temple_extra_action.value) || 0);
+          if (!Effects.grantExtraAction(target, value, { targeted: true })) return [false, "발동 할 수 없음."];
+          Effects.spendActiveCost(source, "none");
+          markActiveUsed(source);
+          this.emitEvent("ACTIVE_EFFECT_USED", {
+            source, target, player: p.number, data: { id: "temple_extra_action", value },
+          });
+          return [true, `바람 사원: ${target.name}에게 추가 행동력(이동기회+공격기회)+${value}을 부여했다.`];
+        }
+        countOwnFieldCards(playerNum, predicate) {
+          let count = 0;
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              const cell = this.board.cell(r, c);
+              for (const card of [cell.unit, cell.building]) {
+                if (card && card.owner === playerNum && predicate(card)) count++;
+              }
+            }
+          }
+          return count;
+        }
+        priestSummonContext(sr, sc) {
+          const p = this.currentPlayer();
+          if (!p || this.phase !== Phase.PLAY) return null;
+          const source = this.board.cell(sr, sc)?.unit;
+          if (!source || source.owner !== p.number || !source.meta?.priest_spirit_summon) return null;
+          const activeSpec = activeEffectSpecs(source).find((s) => s.id === "priest_spirit_summon");
+          if (!activeSpec || !canPayActiveCost(source, activeSpec.cost)) return null;
+          return { source, activeSpec, cfg: source.meta.priest_spirit_summon };
+        }
+        priestSummonTargets(sr, sc) {
+          const ctx = this.priestSummonContext(sr, sc);
+          if (!ctx) return [];
+          const p = this.currentPlayer();
+          const { source, cfg } = ctx;
+          const template = PRIEST_SPIRIT_TEMPLATES[cfg.spirit];
+          if (!template) return [];
+          const templeCount = this.countOwnFieldCards(p.number, (card) =>
+            card.category === Category.BUILDING && card.name === cfg.building);
+          const spiritCount = this.countOwnFieldCards(p.number, (card) =>
+            card.category === Category.UNIT && card.name === template.name);
+          if (templeCount <= 0 || spiritCount >= templeCount) return [];
+
+          const out = [];
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              const cell = this.board.cell(r, c);
+              const building = cell.building;
+              if (!building || building.owner !== p.number || building.name !== cfg.building) continue;
+              if (cell.unit) continue;
+              if (!this.board.canCoexist(building, template)) continue;
+              if (!canMageAffect(source, building)) continue;
+              out.push({ r, c, id: building.id });
+            }
+          }
+          return out;
+        }
+        activePriestSummonSpirit(sr, sc, targetId) {
+          const p = this.currentPlayer();
+          if (!p || this.phase !== Phase.PLAY) return [false, "플레이 페이즈가 아닙니다."];
+          const ctx = this.priestSummonContext(sr, sc);
+          if (!ctx) return [false, "사제의 액티브 효과를 사용할 수 없습니다."];
+          const { source, activeSpec, cfg } = ctx;
+          const template = PRIEST_SPIRIT_TEMPLATES[cfg.spirit];
+          if (!template) return [false, "소환할 정령 정의가 없습니다."];
+          const target = this.priestSummonTargets(sr, sc).find((t) => t.id === targetId);
+          if (!target) return [false, "소환할 수 있는 사원이 없습니다."];
+          const building = this.board.cell(target.r, target.c).building;
+
+          const spirit = makeInstance(template, p.number);
+          spirit.summoned = true;
+          spirit.turn_entered = this.turnNumber;
+          spirit.meta.summoned_by = source.name;
+          Effects.resetRuntimeForTurn(spirit);
+          const [ok, msg] = this.board.place(spirit, target.r, target.c);
+          if (!ok) return [false, msg];
+
+          Effects.spendActiveCost(source, activeSpec.cost);
+          markActiveUsed(source);
+          Effects.syncFieldBuffs(this);
+          Effects.syncTreeGuardians(this);
+          this.applySummonEffects(spirit);
+          Effects.applyMutationAuras(this);
+          Effects.applyHeroBuildingExtraActionBonuses(this);
+          this.emitEvent("ACTIVE_EFFECT_USED", {
+            source, target: spirit, player: p.number, data: { id: "priest_spirit_summon", building: building.name },
+          });
+          this.emitEvent("CARD_SUMMONED", {
+            source: spirit, player: p.number,
+            data: { r: target.r, c: target.c, by: source.id, from_effect: true, spirit: cfg.spirit },
+          });
+          return [true, `${source.name}: ${building.name}에 ${spirit.name}(0/3)을 소환했다.`];
+        }
+
+        spawnMeat(trigger, killer, pos = null) {
+          if (!trigger || !killer || !killer.owner) return [false, "고기 소환 정보가 없습니다."];
+          const at = pos || this.board.find(trigger.id);
+          if (!at) return [false, "트리거 유닛의 위치를 찾을 수 없습니다."];
+          const cell = this.board.cell(at.r, at.c);
+          if (cell.unit || cell.building || cell.ash) return [false, "처치된 자리에 고기를 소환할 수 없습니다."];
+
+          const meat = makeInstance(MEAT_TEMPLATE, killer.owner);
+          const innateAtk = innateStat(trigger, "atk");
+          const innateHp = innateStat(trigger, "hp");
+          meat.atk = innateAtk;
+          meat.hp = innateHp;
+          meat.max_hp = innateHp;
+          meat.defense = 0;
+          meat.max_defense = 0;
+          meat.base_atk = innateAtk;
+          meat.base_hp = innateHp;
+          meat.base_defense = 0;
+          meat.meta.meat_trigger_id = trigger.id;
+          meat.meta.meat_trigger_name = trigger.name;
+          meat.summoned = true;
+          meat.turn_entered = this.turnNumber;
+          Effects.resetRuntimeForTurn(meat);
+          const [ok, msg] = this.board.place(meat, at.r, at.c);
+          if (!ok) return [false, msg];
+
+          Effects.syncFieldBuffs(this);
+          this.applySummonEffects(meat);
+          this.emitEvent("MEAT_SUMMONED", {
+            source: trigger, target: meat, player: killer.owner,
+            data: { r: at.r, c: at.c, innate_atk: innateAtk, innate_hp: innateHp },
+          });
+          return [true, meat];
+        }
+        dismantleTargets(sr, sc) {
+          const p = this.currentPlayer();
+          const source = this.board.cell(sr, sc)?.unit;
+          if (!p || !source || source.owner !== p.number || !hasDismantleEffect(source)) return [];
+          if (!canUseActiveEffect(source)) return [];
+          const out = [];
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              const building = this.board.cell(r, c).building;
+              if (building && isMeat(building) && building.owner === p.number) {
+                out.push({ r, c, id: building.id });
+              }
+            }
+          }
+          return out;
+        }
+        activeDismantle(sr, sc, targetId) {
+          const p = this.currentPlayer();
+          if (!p || this.phase !== Phase.PLAY) return [false, "플레이 페이즈가 아닙니다."];
+          const source = this.board.cell(sr, sc)?.unit;
+          if (!source || source.owner !== p.number || !hasDismantleEffect(source)) {
+            return [false, "해체 효과가 없는 아군 유닛입니다."];
+          }
+          if (!canUseActiveEffect(source)) return [false, "이 카드는 이번 턴에 이미 액티브 효과를 사용했습니다."];
+          const target = this.dismantleTargets(sr, sc).find((t) => t.id === targetId);
+          if (!target) return [false, "파괴할 아군 고기가 없습니다."];
+          const meat = this.board.cell(target.r, target.c).building;
+          const removed = Effects.moveCardToGrave(this, meat, "effect", source);
+          if (!removed) return [false, "고기를 파괴할 수 없습니다."];
+          markActiveUsed(source);
+          this.emitEvent("ACTIVE_EFFECT_USED", {
+            source, target: removed, player: p.number, data: { id: "dismantle" },
+          });
+          return [true, `해체: ${source.name}이(가) 아군 고기를 파괴했다.`];
+        }
+
+        priestReturnTargets(sr, sc) {
+          const p = this.currentPlayer();
+          const source = this.board.cell(sr, sc)?.unit;
+          if (!p || !source || source.owner !== p.number || !source.meta?.priest_return_grant) return [];
+          if (!canUseActiveEffect(source)) return [];
+          const spec = source.meta.priest_return_grant;
+          const activeSpec = activeEffectSpecs(source).find((s) => s.id === "priest_return_grant");
+          if (!activeSpec || !canPayActiveCost(source, activeSpec.cost)) return [];
+          const range = Math.max(1, Number(spec.range || 1));
+          const out = [];
+          for (const [dr, dc] of DIR_ORTHO) {
+            for (let d = 1; d <= range; d++) {
+              const r = sr + dr * d, c = sc + dc * d;
+              if (!this.board.inBounds(r, c)) break;
+              const cell = this.board.cell(r, c);
+              for (const target of [cell.unit, cell.building]) {
+                if (!target || target.owner !== p.number || hasReturn(target)) continue;
+                if (!out.some((t) => t.id === target.id)) out.push({ r, c, id: target.id });
+              }
+              if (cell.unit || cell.building) break;
+            }
+          }
+          return out;
+        }
+        activePriestReturn(sr, sc, targetId) {
+          const p = this.currentPlayer();
+          if (!p || this.phase !== Phase.PLAY) return [false, "플레이 페이즈가 아닙니다."];
+          const source = this.board.cell(sr, sc)?.unit;
+          if (!source || source.owner !== p.number || !source.meta?.priest_return_grant) {
+            return [false, "귀환 부여 효과가 없는 아군 유닛입니다."];
+          }
+          if (!canUseActiveEffect(source)) return [false, "이 카드는 이번 턴에 이미 액티브 효과를 사용했습니다."];
+          const activeSpec = activeEffectSpecs(source).find((s) => s.id === "priest_return_grant");
+          if (!activeSpec || !canPayActiveCost(source, activeSpec.cost)) {
+            return [false, "액티브 효과 소모값을 지불할 수 없습니다."];
+          }
+          const targetRef = this.priestReturnTargets(sr, sc).find((t) => t.id === targetId);
+          if (!targetRef) return [false, "귀환을 부여할 수 없는 대상입니다."];
+          const target = this.board.cell(targetRef.r, targetRef.c)[targetId === this.board.cell(targetRef.r, targetRef.c).unit?.id ? "unit" : "building"];
+          if (!grantReturnKeyword(target)) return [false, "이미 귀환 효과를 가진 대상입니다."];
+          Effects.spendActiveCost(source, activeSpec.cost);
+          markActiveUsed(source);
+          this.emitEvent("ACTIVE_EFFECT_USED", {
+            source, target, player: p.number, data: { id: "priest_return_grant" },
+          });
+          return [true, `귀환 부여: ${target.name}에게 귀환을 부여했다.`];
+        }
+        priestHealTargets(sr, sc) {
+          const p = this.currentPlayer();
+          const source = this.board.cell(sr, sc)?.unit;
+          if (!p || !source || source.owner !== p.number || !source.meta?.priest_heal) return [];
+          if (!canUseActiveEffect(source)) return [];
+          const activeSpec = activeEffectSpecs(source).find((s) => s.id === "priest_heal");
+          if (!activeSpec || !canPayActiveCost(source, activeSpec.cost)) return [];
+          const out = [];
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              const cell = this.board.cell(r, c);
+              for (const target of [cell.unit, cell.building]) {
+                if (target && target.owner === p.number && isHealable(target) && canMageAffect(source, target)) {
+                  out.push({ r, c, id: target.id });
+                }
+              }
+            }
+          }
+          return out;
+        }
+        activePriestHeal(sr, sc, targetId) {
+          const p = this.currentPlayer();
+          if (!p || this.phase !== Phase.PLAY) return [false, "플레이 페이즈가 아닙니다."];
+          const source = this.board.cell(sr, sc)?.unit;
+          if (!source || source.owner !== p.number || !source.meta?.priest_heal) {
+            return [false, "치유 효과가 없는 아군 유닛입니다."];
+          }
+          if (!canUseActiveEffect(source)) return [false, "이 카드는 이번 턴에 이미 액티브 효과를 사용했습니다."];
+          const activeSpec = activeEffectSpecs(source).find((s) => s.id === "priest_heal");
+          if (!activeSpec || !canPayActiveCost(source, activeSpec.cost)) {
+            return [false, "액티브 효과 소모값을 지불할 수 없습니다."];
+          }
+          const targetRef = this.priestHealTargets(sr, sc).find((t) => t.id === targetId);
+          if (!targetRef) return [false, "치유할 수 없는 대상입니다."];
+          const cell = this.board.cell(targetRef.r, targetRef.c);
+          const target = cell.unit?.id === targetId ? cell.unit : cell.building;
+          if (!target || !isHealable(target) || !canMageAffect(source, target)) {
+            return [false, "치유할 수 없는 대상입니다."];
+          }
+          const amount = Math.max(0, Number(source.meta.priest_heal.value) || 0);
+          const healed = Effects.healHp(target, amount);
+          Effects.spendActiveCost(source, activeSpec.cost);
+          markActiveUsed(source);
+          this.emitEvent("ACTIVE_EFFECT_USED", {
+            source, target, player: p.number, data: { id: "priest_heal", amount: healed },
+          });
+          return [true, `치유: ${target.name} HP+${healed} (현재 ${target.hp}/${target.max_hp})`];
+        }
+
+        butcherDismantleTargets(sr, sc) {
+          const p = this.currentPlayer();
+          const source = this.board.cell(sr, sc)?.building;
+          if (!p || !source || source.owner !== p.number || !source.meta?.butcher_dismantle) return [];
+          if (!canUseActiveEffect(source)) return [];
+          const activeSpec = activeEffectSpecs(source).find((s) => s.id === "butcher_dismantle");
+          if (!activeSpec || !canPayActiveCost(source, activeSpec.cost)) return [];
+          const out = [];
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              const meat = this.board.cell(r, c).building;
+              if (meat && isMeat(meat) && meat.owner === p.number) out.push({ r, c, id: meat.id });
+            }
+          }
+          return out;
+        }
+        activeButcherDismantle(sr, sc, targetId) {
+          const p = this.currentPlayer();
+          if (!p || this.phase !== Phase.PLAY) return [false, "플레이 페이즈가 아닙니다."];
+          const source = this.board.cell(sr, sc)?.building;
+          if (!source || source.owner !== p.number || !source.meta?.butcher_dismantle) {
+            return [false, "해체 효과가 없는 아군 건물입니다."];
+          }
+          if (!canUseActiveEffect(source)) return [false, "이 카드는 이번 턴에 이미 액티브 효과를 사용했습니다."];
+          const activeSpec = activeEffectSpecs(source).find((s) => s.id === "butcher_dismantle");
+          if (!activeSpec || !canPayActiveCost(source, activeSpec.cost)) {
+            return [false, "액티브 효과 소모값을 지불할 수 없습니다."];
+          }
+          const ref = this.butcherDismantleTargets(sr, sc).find((t) => t.id === targetId);
+          if (!ref) return [false, "해체할 아군 고기가 없습니다."];
+          const meat = this.board.cell(ref.r, ref.c).building;
+          const spec = source.meta.butcher_dismantle;
+          const stat = spec.stat === "max_hp" ? "max_hp" : "atk";
+          const value = stat === "max_hp" ? innateStat(meat, "hp") : innateStat(meat, "atk");
+          const removed = Effects.moveCardToGrave(this, meat, "effect", source);
+          if (!removed) return [false, "고기를 해체할 수 없습니다."];
+          const buffed = [];
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              const unit = this.board.cell(r, c).unit;
+              if (!unit || unit.owner !== p.number) continue;
+              const effect = Effects.grantPermanentEffect(
+                this, unit, { stat, value, effect_tag: "butcher_dismantle" }, source);
+              if (effect) buffed.push(unit.name);
+            }
+          }
+          Effects.spendActiveCost(source, activeSpec.cost);
+          markActiveUsed(source);
+          this.emitEvent("ACTIVE_EFFECT_USED", {
+            source, target: removed, player: p.number,
+            data: { id: "butcher_dismantle", stat, value, buffed },
+          });
+          return [true, `${source.name}: 고기를 해체하고 아군 유닛에게 ${stat === "max_hp" ? "HP" : "ATK"}+${value}을 부여했다.`];
+        }
 
         attack(sr, sc, slot, r, c, targetId = null) {
           const p = this.currentPlayer();
@@ -4576,10 +5716,14 @@
           const srcCell = this.board.cell(sr, sc);
           let attacker = srcCell[slot];
           const unitActor = srcCell[slot];
+          if (isSealed(unitActor) || isSealed(attacker)) return [false, "봉인되어 공격할 수 없습니다."];
           if (isHeroSummonLocked(unitActor)) return [false, "소환된 턴의 영웅은 공격할 수 없습니다."];
           if (attacker?.category === Category.UNIT && srcCell.building &&
               srcCell.building.boarded_unit_id === attacker.id) attacker = srcCell.building;
           if (!attacker || attacker.owner !== p.number) return [false, "아군 카드가 아닙니다."];
+          if (attacker.category === Category.UNIT && attacker.behavior === BehaviorType.SPIRIT) {
+            return [false, "정령은 공격할 수 없습니다."];
+          }
           if (attacker.category === Category.UNIT && attacker.behavior === BehaviorType.HEALER) {
             return [false, "치유사는 공격할 수 없습니다."];
           }
@@ -4642,7 +5786,8 @@
               srcCell.building.boarded_unit_id === attacker.id) attacker = srcCell.building;
           if (!attacker || attacker.owner !== p.number) return [false, "아군 카드가 아닙니다."];
           if (!attacker.meta?.spin) return [false, "회전 효과가 없는 카드입니다."];
-          const cost = spinCost(attacker);
+          if (!canUseActiveEffect(attacker)) return [false, "이 카드는 이번 턴에 이미 액티브 효과를 사용했습니다."];
+          const cost = effectiveActiveCost(attacker, "spin", { cost: spinCost(attacker) });
           if (!canPayActiveCost(attacker, cost)) {
             return [false, cost === "move" ? "이동기회가 없습니다." : `추가 행동력(이동기회+공격기회)이 없습니다.`];
           }
@@ -4664,21 +5809,61 @@
             const cell = this.board.cell(r, c);
             for (const target of [cell.unit, cell.building]) {
               if (!target || target.id === attacker.id || !this.board.find(target.id)) continue;
-              const res = Effects.damageCombat(target, attacker.atk);
+              if (!canMageAffect(attacker, target)) continue;
+              const res = isMage(attacker)
+                ? { defense_damage: 0, hp_damage: Effects.damageHp(target, attacker.atk), absorbed_by_defense: 0, stance_damage: 0 }
+                : Effects.damageCombat(target, attacker.atk);
               hits++;
-              logs.push(`회전 피해: ${target.name} DEF -${res.defense_damage}, HP -${res.hp_damage}`);
+              logs.push(isMage(attacker)
+                ? `회전 마법 피해: ${target.name} HP -${res.hp_damage} (DEF 무시)`
+                : `회전 피해: ${target.name} DEF -${res.defense_damage}, HP -${res.hp_damage}`);
               this.emitEvent("DAMAGE_DEALT", {
                 source: attacker, target, player: p.number,
-                data: { ...res, kind: "spin" },
+                data: { ...res, kind: isMage(attacker) ? "mage_magic" : "spin" },
               });
               if (Effects.isDead(target) && this.board.find(target.id)) {
-                Effects.moveCardToGrave(this, target, "combat", attacker);
-                logs.push(`처치: ${target.name}`);
+                Effects.moveCardToGrave(this, target, isMage(attacker) ? "effect" : "combat", attacker);
+                logs.push(isMage(attacker) ? `마법효과로 파괴: ${target.name}` : `처치: ${target.name}`);
               }
             }
           }
           logs.push(`회전 대상: ${hits}장 (아군 포함, 은신 무시)`);
           return [true, logs.join("\n")];
+        }
+
+        activeExcavate(sr, sc, r, c) {
+          const p = this.currentPlayer();
+          if (this.phase !== Phase.PLAY) return [false, "플레이 페이즈가 아닙니다."];
+          if (!this.board.inBounds(r, c)) return [false, "범위 밖입니다."];
+          const srcCell = this.board.cell(sr, sc);
+          const building = srcCell.building;
+          if (!building || building.owner !== p.number) return [false, "아군 굴착 전차가 아닙니다."];
+          if (!isBoardedFortress(building)) return [false, "탑승한 굴착 전차만 굴착할 수 있습니다."];
+          if (!building.meta?.excavate) return [false, "굴착 효과가 없는 카드입니다."];
+          if (!canUseActiveEffect(building)) return [false, "이 카드는 이번 턴에 이미 액티브 효과를 사용했습니다."];
+          if (!(Number(building.attack_chances) > 0)) {
+            return [false, "공격기회가 없으면 굴착할 수 없습니다."];
+          }
+          const dst = this.board.cell(r, c);
+          if (dst.unit || dst.building || dst.ash) return [false, "빈칸이 아닙니다."];
+          const valid = excavateTargetCells(this.board, sr, sc, p.number, "building")
+            .some(([rr, cc]) => rr === r && cc === c);
+          if (!valid) return [false, "굴착 가능한 빈칸이 아닙니다."];
+
+          const row = excavateRowForOwner(building.owner, r);
+          const bonus = excavateRowBonus(building, r);
+          markActiveUsed(building);
+          // 굴착 임시 공격력은 중첩되지 않고 최신 값으로 덮어쓴다.
+          building.meta.pending_attack_boost = bonus;
+          this.emitEvent("ACTIVE_EFFECT_USED", {
+            source: building, target: null, player: p.number,
+            data: { id: "excavate", row, bonus },
+          });
+          this.emitEvent("EXCAVATE", {
+            source: building, target: null, player: p.number,
+            data: { r, c, row, bonus },
+          });
+          return [true, `굴착: ${building.name} (${r + 1},${c + 1}) ${row}행의 임시 ATK+${bonus} 획득 (다음 공격 1회 강화)`];
         }
 
 
@@ -4709,8 +5894,44 @@
           if (this.phase !== Phase.PLAY) return [false, "플레이 페이즈가 아닙니다."];
           const spellCard = p.hand[handIndex];
           if (!spellCard || spellCard.category !== Category.MAGIC) return [false, "마법 카드가 아닙니다."];
+          if (spellCard.meta?.magic_type === "delayed_global") {
+            const delay = Math.max(1, Number(spellCard.meta.trigger_delay || 1));
+            p.hand.splice(handIndex, 1);
+            p.graveyard.push(spellCard);
+            this.pendingMagicEffects = this.pendingMagicEffects || [];
+            this.pendingMagicEffects.push({
+              spell: spellCard.meta?.spell,
+              source_name: spellCard.name,
+              caster_owner: p.number,
+              execute_turn: this.turnNumber + delay,
+            });
+            this.emitEvent("SPELL_USED", {
+              source: spellCard, target: null, player: p.number,
+              data: { magic_type: "delayed_global", delay },
+            });
+            return [true, `${spellCard.name}: 다음 턴(적 턴) 시작에 발동하도록 예약했다.`];
+          }
           if (spellCard.meta?.magic_type === "summon" || spellCard.meta?.space_target === true) {
             return [false, "이 마법은 빈 칸을 대상으로 사용하세요."];
+          }
+          if (spellCard.meta?.magic_type === "bonus_draw") {
+            const spec = spellCard.meta.bonus_draw || {};
+            const turns = Math.max(1, Number(spec.turns ?? spellCard.meta.draw_turns ?? 1));
+            const count = Math.max(1, Number(spec.count ?? spellCard.meta.draw_count ?? 1));
+            p.hand.splice(handIndex, 1);
+            p.graveyard.push(spellCard);
+            p.bonus_draws = p.bonus_draws || [];
+            p.bonus_draws.push({ start_turn: this.turnNumber, remaining_turns: turns, per_turn: count });
+            this.emitEvent("SPELL_USED", {
+              source: spellCard, target: null, player: p.number,
+              data: { magic_type: "bonus_draw", turns, count },
+            });
+            return [true, `보너스 드로우: 다음 ${turns}번의 자신의 드로우 페이즈에 카드 ${count}장씩 추가 드로우`];
+          }
+          const foundTarget = this.board.find(targetCardId);
+          if (spellCard.meta?.spell === "extra_action" && foundTarget?.card &&
+              !canBeExtraActionTarget(foundTarget.card)) {
+            return [false, "발동 할 수 없음."];
           }
           const allowed = new Set(Rules.magicTargets(this, spellCard, p.number).map((x) => x.id));
           if (!allowed.has(targetCardId)) return [false, "유효한 대상이 아닙니다."];
@@ -4766,12 +5987,16 @@
               const removed = Effects.moveCardToGrave(this, target, "effect", spellCard);
               if (!removed) return [false, "대상을 파괴할 수 없습니다."];
               logs.push(`파괴: ${target.name} (지정 공격 마법)`);
-              if (spellCard.meta?.trigger_slaughter) {
-                const triggered = resolveSlaughterTriggers(this, removed, {
-                  triggeringPlayer: p.number, cause: "destroy_unit", once: true,
-                });
-                logs.push(`도살 트리거를 발동시킨다.(아군만): ${triggered.length}명`);
-              }
+            }
+          } else if (spell === "destroy_building") {
+            if (target.category !== Category.BUILDING) return [false, "적 건물만 지정할 수 있습니다."];
+            if (target.meta?.immune_magic || isInvincible(target)) {
+              logs.push(`무효: ${target.name}은 마법 파괴에 면역`);
+            } else {
+              Effects.forceEvictCoexist(this, target, spellCard.name, true);
+              const removed = Effects.moveCardToGrave(this, target, "effect", spellCard);
+              if (!removed) return [false, "대상을 파괴할 수 없습니다."];
+              logs.push(`강제 철거: ${target.name} 파괴 (공존 유닛은 강제 분리)`);
             }
           } else if (spell === "slaughter_grant") {
             if (target.category !== Category.UNIT || !isHealable(target)) {
@@ -4791,15 +6016,6 @@
               const effect = Effects.grantPermanentEffect(
                 this, secondary, { stat, value: amount, effect_tag: "bone_and_flesh" }, spellCard);
               if (effect) logs.push(`영구 부여: ${secondary.name} ${effectLabel(effect)} (고유 HP ${amount})`);
-              if (spellCard.meta?.trigger_slaughter) {
-                const triggered = resolveSlaughterTriggers(this, removed, {
-                  triggeringPlayer: p.number,
-                  cause: "slaughter_grant",
-                  once: true,
-                  excludeIds: [secondary.id],
-                });
-                logs.push(`도살 트리거를 발동시킨다.(아군만, 지정 아군 제외): ${triggered.length}명`);
-              }
             }
           } else if (spell === "protect") {
             if (target.category !== Category.UNIT || !secondary || secondary.category !== Category.UNIT) {
@@ -4816,6 +6032,31 @@
               source: spellCard, target, player: p.number, data: {},
             });
             logs.push(`제한 은신: ${target.name} (공격 시 해제)`);
+          } else if (spell === "seal") {
+            if (target.category !== Category.UNIT || !isAlly(target, p.number, null, ["unit"])) {
+              return [false, "아군 유닛만 지정할 수 있습니다."];
+            }
+            const pos = this.board.find(target.id);
+            if (!pos || pos.r > 2) return [false, "3행 이하의 유닛만 지정할 수 있습니다."];
+            if (Number(target.meta?.active_used_turn || 0) === this.turnNumber) {
+              return [false, "이번 턴에 액티브 효과를 발동한 유닛은 지정할 수 없습니다."];
+            }
+            target.meta.sealed_until_phase_end = true;
+            target.meta.temporary_invincible = {
+              start_turn: this.turnNumber + 1,
+              expires_turn: this.turnNumber + 2,
+              owner: p.number,
+              source: spellCard.name,
+            };
+            this.emitEvent("SEALED", {
+              source: spellCard, target, player: p.number,
+              data: { duration: "main_phase_end" },
+            });
+            this.emitEvent("TEMPORARY_INVINCIBLE_APPLIED", {
+              source: spellCard, target, player: p.number, data: {},
+            });
+            logs.push(`봉인: ${target.name} (이번 메인페이지 종료까지 이동·공격·액티브 효과 사용 불가)`);
+            logs.push(`임시 무적 예약: ${target.name} (상대 턴부터, 다음 자신의 플레이턴 시작에 해제)`);
           } else if (spell === "rapid_growth") {
             if (!isTreeCard(target)) return [false, "나무만 지정할 수 있습니다."];
             const grew = Effects.applyTreeStage(this, target, 3, {});
@@ -4925,7 +6166,7 @@
             }
             logs.push(`?? ??(${race}): ${affected.join(", ") || "?? ??"} ${stat}+${val}`);
           } else if (spell === "extra_action") {
-            Effects.grantExtraAction(target, val);
+            if (!Effects.grantExtraAction(target, val, { targeted: true })) return [false, "발동 할 수 없음."];
             logs.push(`추가 행동력(이동기회+공격기회): ${target.name} +${val}`);
           } else if (spell === "grant_keyword") {
             const kw = spellCard.meta?.keyword;
@@ -4938,7 +6179,16 @@
             return [false, `미구현 마법 효과: ${spell}`];
           }
 
-          this.emitEvent("SPELL_USED", { source: spellCard, target, player: p.number, data: { spell } });
+          const effectKind = magicEffectKind(spellCard);
+          if (effectKind === "active") {
+            this.emitEvent("ACTIVE_EFFECT_USED", {
+              source: spellCard, target, player: p.number,
+              data: { id: "magic", spell, effect_kind: "active" },
+            });
+          }
+          this.emitEvent("SPELL_USED", {
+            source: spellCard, target, player: p.number, data: { spell, effect_kind: effectKind },
+          });
           p.hand.splice(handIndex, 1);
           p.graveyard.push(spellCard);
           logs.push(`마법 카드 사용됨: ${spellCard.name} -> 묘지`);
@@ -4983,6 +6233,7 @@
           // 상대 턴 종료 시 발동된 방어태세 여기서 정리 (임시분 완전 소모 시 유지)
           Effects.expireDefensiveStances(this, this.turnNumber);
           Effects.expirePowerless(this, this.turnNumber);
+          Effects.expireSeals(this, this.turnNumber);
           Effects.applyPacifistRewards(this, p.number);
           this.emitEvent("PHASE_END", { player: p.number, data: { phase: "play" } });
           this.log(`P${p.number} ??? ??: ??? ??/?? ?? ??/?? ?? ??`);
@@ -5178,8 +6429,8 @@
           for (let c = 0; c < COLS; c++) {
             const cell = game.board.cell(r, c);
             grid[r][c] = {
-              unit: cell.unit ? { ...cell.unit } : null,
-              building: cell.building ? { ...cell.building } : null,
+              unit: cell.unit ? { ...cell.unit, meta: { ...cell.unit.meta } } : null,
+              building: cell.building ? { ...cell.building, meta: { ...cell.building.meta } } : null,
               coexist_mode: cell.coexist_mode,
               ash: cell.ash,
               locked: cell.locked,
@@ -5206,7 +6457,8 @@
               if (!card) continue;
               const sign = card.owner === viewer ? 1 : -1;
               const progress = 3 - Math.abs(r - Rules.frontRow(foe));
-              score += sign * (aiCardValue(card) * 3 + 4 + progress * 0.8);
+              const boost = Math.max(0, Number(card.meta?.pending_attack_boost || 0));
+              score += sign * ((aiCardValue(card) + boost * 1.4) * 3 + 4 + progress * 0.8);
             }
           }
         }
@@ -5336,7 +6588,16 @@
 
       function aiActionKey(a) {
         return [a.kind, a.idx ?? "-", a.r ?? "-", a.c ?? "-", a.slot ?? "-",
-          a.ar ?? "-", a.ac ?? "-", a.targetId ?? "-", a.blueprintId ?? "-"].join("|");
+          a.ar ?? "-", a.ac ?? "-", a.tr ?? "-", a.tc ?? "-",
+          a.targetId ?? "-", a.blueprintId ?? "-", a.meatId ?? "-"].join("|");
+      }
+      function aiCanAttackAfterExcavate(r, c, slot, playerNum) {
+        const sim = aiSimulatedBoard();
+        const cell = sim.cell(r, c);
+        const attacker = cell[slot] || cell.unit || cell.building;
+        if (!attacker || !(Number(attacker.attack_chances) > 0)) return false;
+        // 굴착은 이동기회를 소모하지 않으므로 이미 이동한 경우에만 공격 가능하다.
+        return Rules.attackTargets(sim, r, c, playerNum).length > 0;
       }
       function aiCollectActions() {
         const p = game.currentPlayer();
@@ -5354,15 +6615,26 @@
 
         p.hand.forEach((card, idx) => {
           if (card.category === Category.MAGIC) {
-            if (card.meta?.magic_type === "summon") {
+            if (card.meta?.magic_type === "delayed_global") {
+              push({ kind: "magic", idx, targetId: null, secondaryId: null, card, score: 12 + noise() });
+            } else if (card.meta?.magic_type === "bonus_draw") {
+              const spec = card.meta.bonus_draw || {};
+              const turns = Math.max(1, Number(spec.turns ?? card.meta.draw_turns ?? 1));
+              const count = Math.max(1, Number(spec.count ?? card.meta.draw_count ?? 1));
+              push({ kind: "magic", idx, targetId: null, secondaryId: null, card,
+                score: 5 + turns * count + noise() });
+            } else if (card.meta?.magic_type === "summon") {
               for (const [r, c] of game.summonTargets(card)) {
                 push({ kind: "summon", idx, r, c, card,
-                  score: aiSummonScore(card.meta.summon_as, r, c, p.number) + noise() });
+                  score: aiSummonScore(card.meta.summon_as, r, c, p.number) +
+                    (card.meta?.summon_on === "unboarded_mobile_fortress" ? 8 : 0) + noise() });
               }
             } else if (card.meta?.space_target === true) {
               for (const [r, c] of Rules.spaceTargets(game, card, p.number)) {
-                push({ kind: "space", idx, r, c, card,
-                  score: (card.meta.space_effect?.kind === "heal_area" ? 6 : 4) + noise() });
+                const spaceScore = card.meta.space_effect?.kind === "tree_row"
+                  ? 8 + Rules.spaceTargets(game, card, p.number).filter(([rr]) => rr === r).length * 1.5
+                  : (card.meta.space_effect?.kind === "heal_area" ? 6 : 4);
+                push({ kind: "space", idx, r, c, card, score: spaceScore + noise() });
               }
             } else {
               for (const t of Rules.magicTargets(game, card, p.number)) {
@@ -5400,7 +6672,7 @@
           const { card, r, c, slot } = entry;
           const noise = () => (AI.difficulty === "easy" ? Math.random() * 12 : 0);
           if (card.category === Category.UNIT
-            ? card.behavior !== BehaviorType.HEALER
+            ? card.behavior !== BehaviorType.HEALER && card.behavior !== BehaviorType.SPIRIT
             : hasBuildingAct(card)) {
             for (const [ar, ac] of Rules.attackTargets(game.board, r, c, p.number)) {
               const target = aiChooseAttackTarget(card, ar, ac, p.number);
@@ -5447,6 +6719,16 @@
               if (gain > 0 || AI.difficulty === "easy") {
                 push({ kind: "spin", r, c, slot, card, score: gain + noise() });
               }
+            } else if (spec.id === "excavate") {
+              // 이동기회를 굴착에 쓰므로 굴착 직후 공격 가능한 적이 없으면 의미가 없다.
+              if (!aiCanAttackAfterExcavate(r, c, slot, p.number)) continue;
+              for (const [tr, tc] of excavateTargetCells(game.board, r, c, p.number, slot)) {
+                const dst = game.board.cell(tr, tc);
+                if (dst.unit || dst.building || dst.ash) continue;
+                const bonus = excavateRowBonus(card, tr);
+                push({ kind: "excavate", r, c, slot, tr, tc, card,
+                  score: 2 + bonus * 1.5 + noise() });
+              }
             } else if (spec.id === "grab") {
               for (const t of game.grabUnitTargets(card.id)) {
                 const victim = game.board.find(t.id)?.card;
@@ -5456,11 +6738,67 @@
                     score: 6 + aiCardValue(victim) * 1.5 + (3 - Math.abs(dr - ownFront)) + noise() });
                 }
               }
+            } else if (spec.id === "corpse_feast") {
+              for (const meat of game.corpseFeastTargets(card.id)) {
+                const gain = Math.max(0, innateStat(meat, "atk")) + Math.max(0, innateStat(meat, "hp"));
+                push({ kind: "corpse_feast", r, c, slot, meatId: meat.id, card, score: 10 + gain * 1.2 + noise() });
+              }
             } else if (spec.id === "reconstruct") {
               const cards = game.reconstructableCards(card.id);
               if (cards.length) {
                 push({ kind: "reconstruct", r, c, slot, blueprintId: cards[0].id, card,
                   score: 18 + noise() });
+              }
+            } else if (spec.id === "temple_growth") {
+              for (const entry of aiOwnEntries(p.number)) {
+                const target = entry.card;
+                if (!isTreeCard(target) || Number(target.meta?.tree_stage || 0) >= 3) continue;
+                push({ kind: "temple_growth", r, c, slot, targetId: target.id, card,
+                  score: 11 + aiCardValue(target) * 0.5 + noise() });
+              }
+            } else if (spec.id === "temple_summon") {
+              for (let tr = 0; tr < ROWS; tr++) {
+                for (let tc = 0; tc < COLS; tc++) {
+                  if (!game.canPlaceEffectTree(tr, tc)) continue;
+                  push({ kind: "temple_summon", r, c, slot, tr, tc, card,
+                    score: 8 + (tr === front ? 2 : 0) + noise() });
+                }
+              }
+            } else if (spec.id === "temple_extra_action") {
+              for (const entry of aiOwnEntries(p.number)) {
+                const target = entry.card;
+                if (!target || target.category !== Category.UNIT) continue;
+                push({ kind: "temple_extra_action", r, c, slot, targetId: target.id, card,
+                  score: 10 + noise() });
+              }
+            } else if (spec.id === "dismantle") {
+              for (const t of game.dismantleTargets(r, c)) {
+                push({ kind: "dismantle", r, c, slot, targetId: t.id, card,
+                  score: 8 + noise() });
+              }
+            } else if (spec.id === "priest_spirit_summon") {
+              for (const t of game.priestSummonTargets(r, c)) {
+                push({ kind: "priest_spirit_summon", r, c, slot, targetId: t.id, card,
+                  score: 12 + noise() });
+              }
+            } else if (spec.id === "priest_return_grant") {
+              for (const t of game.priestReturnTargets(r, c)) {
+                push({ kind: "priest_return_grant", r, c, slot, targetId: t.id, card,
+                  score: 11 + noise() });
+              }
+            } else if (spec.id === "butcher_dismantle") {
+              for (const t of game.butcherDismantleTargets(r, c)) {
+                push({ kind: "butcher_dismantle", r, c, slot, targetId: t.id, card,
+                  score: 10 + noise() });
+              }
+            } else if (spec.id === "priest_heal") {
+              for (const t of game.priestHealTargets(r, c)) {
+                const cell = game.board.cell(t.r, t.c);
+                const target = cell.unit?.id === t.id ? cell.unit : cell.building;
+                if (!target) continue;
+                const missing = Number(target.max_hp) - Number(target.hp);
+                push({ kind: "priest_heal", r, c, slot, targetId: t.id, card,
+                  score: 6 + missing * 2 + noise() });
               }
             }
           }
@@ -5491,26 +6829,35 @@
           const key = action.slot === "building" ? "building" : "unit";
           sim.cell(action.r, action.c)[key] = null;
           sim.cell(action.mr, action.mc)[key] = action.card;
+        } else if (action.kind === "excavate") {
+          const srcCell = sim.cell(action.r, action.c);
+          const attacker = srcCell[action.slot] || srcCell.unit || srcCell.building;
+          if (attacker) {
+            const bonus = excavateRowBonus(action.card, action.tr);
+            attacker.meta.pending_attack_boost = bonus;
+          }
         } else if (["place", "summonHand", "summon", "space"].includes(action.kind)) {
           const cell = sim.cell(action.r, action.c);
           if (!cell.unit && !cell.building) {
             cell[action.card.category === Category.BUILDING ? "building" : "unit"] = { ...action.card };
           }
         } else if (action.kind === "magic") {
-          const tcell = sim.cell(action.r, action.c);
-          const target = tcell.unit?.id === action.targetId ? tcell.unit
-            : (tcell.building?.id === action.targetId ? tcell.building : null);
-          if (target) {
-            const spell = action.card.meta?.spell;
-            const v = Number(action.card.meta?.spell_value) || 0;
-            if (["damage_hp", "destroy_unit", "slaughter_grant"].includes(spell)) {
-              target.hp = Math.max(0, (Number(target.hp) || 0) - Math.max(1, v));
+          if (action.r !== undefined && action.c !== undefined) {
+            const tcell = sim.cell(action.r, action.c);
+            const target = tcell.unit?.id === action.targetId ? tcell.unit
+              : (tcell.building?.id === action.targetId ? tcell.building : null);
+            if (target) {
+              const spell = action.card.meta?.spell;
+              const v = Number(action.card.meta?.spell_value) || 0;
+              if (["damage_hp", "destroy_unit", "destroy_building", "slaughter_grant"].includes(spell)) {
+                target.hp = Math.max(0, (Number(target.hp) || 0) - Math.max(1, v));
+              }
+              if (["heal_hp", "heal_area"].includes(spell)) {
+                target.hp = Math.min(Number(target.max_hp) || Number(target.hp), Number(target.hp) + v);
+              }
+              if (spell === "buff_atk") target.atk = Number(target.atk) + v;
+              if (spell === "race_buff" && action.card.meta?.stat === "defense") target.defense = Number(target.defense) + v;
             }
-            if (["heal_hp", "heal_area"].includes(spell)) {
-              target.hp = Math.min(Number(target.max_hp) || Number(target.hp), Number(target.hp) + v);
-            }
-            if (spell === "buff_atk") target.atk = Number(target.atk) + v;
-            if (spell === "race_buff" && action.card.meta?.stat === "defense") target.defense = Number(target.defense) + v;
           }
         }
         const after = aiBoardScore(sim, AI.player);
@@ -5562,9 +6909,19 @@
             case "repair": res = game.activeRepair(a.r, a.c, a.slot, a.tr, a.tc); break;
             case "control": res = game.useControl(a.r, a.c); break;
             case "spin": res = game.spin(a.r, a.c, a.slot); break;
+            case "excavate": res = game.activeExcavate(a.r, a.c, a.tr, a.tc); break;
             case "grab": res = game.grab(a.grabberId, a.enemyId, a.tr, a.tc); break;
             case "promote": res = game.promoteUnit(a.card); break;
+            case "corpse_feast": res = game.activeCorpseFeast(a.card.id, a.meatId); break;
             case "reconstruct": res = game.reconstructFromGraveyard(a.card.id, a.blueprintId); break;
+            case "temple_growth": res = game.activeTempleGrowTree(a.r, a.c, a.targetId); break;
+            case "temple_summon": res = game.activeTempleSummonTree(a.r, a.c, a.tr, a.tc); break;
+            case "temple_extra_action": res = game.activeTempleGrantExtraAction(a.r, a.c, a.targetId); break;
+            case "priest_spirit_summon": res = game.activePriestSummonSpirit(a.r, a.c, a.targetId); break;
+            case "priest_return_grant": res = game.activePriestReturn(a.r, a.c, a.targetId); break;
+            case "priest_heal": res = game.activePriestHeal(a.r, a.c, a.targetId); break;
+            case "butcher_dismantle": res = game.activeButcherDismantle(a.r, a.c, a.targetId); break;
+            case "dismantle": res = game.activeDismantle(a.r, a.c, a.targetId); break;
             default: res = [false, "알 수 없는 AI 행동"];
           }
         } catch (err) {
@@ -5582,11 +6939,15 @@
       }
       async function aiTakeTurn(token) {
         const p = game.currentPlayer();
+        const wasDraw = game.phase === Phase.DRAW;
         game.clearView();
-        if (game.phase === Phase.DRAW) {
+        while (wasDraw && game.phase === Phase.DRAW && token === AI.token) {
           const cat = aiChooseDraw(p);
-          if (cat) game.chooseDraw(cat);
-          game.log(`AI [${AI_LABEL[AI.difficulty]}]: ${cat ? `${cat} 더미 드로우` : "드로우 생략"}`);
+          if (!cat) break;
+          game.chooseDraw(cat);
+          game.log(`AI [${AI_LABEL[AI.difficulty]}]: ${cat} 더미 드로우`);
+        }
+        if (wasDraw) {
           renderAll();
           await aiWait(token);
         }
@@ -5663,10 +7024,26 @@
           }
         } else {
           const mt = card.meta?.magic_type || "normal";
-          const mtLabel = { normal: "일반 마법", summon: "소환 마법" }[mt] || mt;
+          const mtLabel = {
+            normal: "일반 마법", summon: "소환 마법", space_summon: "공간마법, 소환마법",
+            bonus_draw: "보너스 드로우 마법", seal: "봉인 마법",
+          }[mt] || mt;
           lines.push(`마법종류: ${mtLabel}${card.meta?.space_target ? " (공간 지정)" : ""}`);
+          lines.push(`취급: ${magicEffectKind(card) === "active" ? "액티브 효과" : "패시브 효과 부여"}`);
+          if (card.meta?.magic_type === "bonus_draw") {
+            const spec = card.meta.bonus_draw || {};
+            const turns = Math.max(1, Number(spec.turns ?? card.meta.draw_turns ?? 1));
+            const count = Math.max(1, Number(spec.count ?? card.meta.draw_count ?? 1));
+            lines.push(`보너스 드로우: 다음 ${turns}번의 자신의 드로우 페이즈에 카드 ${count}장씩 추가`);
+          }
           if (card.meta?.summon_as) lines.push(`소환시: 자신을 ${card.meta.summon_as.name || "카드"}로 변경`);
-          if (card.meta?.space_effect) lines.push(`공간 지정 효과: ${card.meta.space_effect.kind}`);
+          if (card.meta?.space_effect) {
+            const label = {
+              heal_area: "광역 치유", damage_area: "광역 피해",
+              tree_row: "선택한 행의 빈칸 전체에 씨앗 나무 소환",
+            }[card.meta.space_effect.kind] || card.meta.space_effect.kind;
+            lines.push(`공간 지정 효과: ${label}`);
+          }
           if (card.meta?.secondary_target) lines.push("보조 대상: 아군 유닛 1장");
         }
         lines.push(`종족: ${RACES[card.race] || card.race}${card.owner ? `  |  소유자: P${card.owner}` : ""}`);
@@ -5688,7 +7065,26 @@
         if (activeSpecs.length) {
           lines.push(`액티브: ${activeSpecs.map((s) => `${s.label}(${ACTIVE_COST_LABEL[s.cost] || s.cost})`).join(", ")}`);
         }
-        if (card.meta?.execute || card.meta?.grant_execute_all) lines.push("도축: 피해 입은 유닛 일반 공격 시 처치");
+        if (card.meta?.dismantle) lines.push("해체: 아군 고기 1장을 파괴 (턴당 1회)");
+        if (isMeat(card)) lines.push(`고기: 트리거 ${card.meta?.meat_trigger_name || "-"}의 고유 ATK/HP (${card.atk}/${card.hp}), 석상 행동규칙`);
+        if (hasReturn(card)) lines.push("귀환: 파괴/처치 시 그 자리에 고유효과 없는 나무(씨앗) 소환");
+        if (card.meta?.return_on_kill) lines.push("귀환 발동: 이 유닛이 파괴한 적에게 귀환 발동 (나무는 아군 소유)");
+        if (card.meta?.priest_return_grant) lines.push("귀환 부여: 사거리 내 아군 유닛/건물 1장 (중복 불가)");
+        if (card.meta?.priest_heal) lines.push(`사제 치유: 필드 아군 1장 HP+${Number(card.meta.priest_heal.value) || 0}`);
+        if (card.meta?.butcher_dismantle) lines.push(`푸줏간 해체: 아군 고기 파괴 후 ${card.meta.butcher_dismantle.stat === "max_hp" ? "HP" : "ATK"} 부여`);
+        if (card.meta?.slaughter_on_ally_death) lines.push("오크 푸줏간: 적에게 죽은 아군 유닛을 아군 소유 고기로 도살");
+        if (hasEffectiveSafetyFirst(card)) lines.push("안전제일: 유닛 공격 대상 지정 불가 (비지정 피해는 가능)");
+        if (demolitionValue(card) > 0) lines.push(`철거 +${demolitionValue(card)}: 건물에 추가 피해`);
+        if (hasKeyword(card, "rampage") || hasKeyword(card, "폭주")) lines.push("폭주: 아군 안전제일 제거, 철거 피해를 유닛에게도 적용");
+        if (hasAdvance(card)) lines.push("전진: 같은 열에서 플레이어 기준 앞 방향 1칸만 이동");
+        if (hasSiege(card)) lines.push("공성: 건물만 공격 가능");
+        if (hasOverkill(card)) lines.push("압살: 적 처치 후 그 자리가 비어 있으면 그 칸으로 이동");
+        if (card.meta?.excavate && isBoardedFortress(card)) {
+          lines.push(`굴착: 추가 소모 없이 대상 행에 따라 임시 ATK+1~+4 (다음 공격 1회, 중첩 불가)`);
+        }
+        if (Number(card.meta?.pending_attack_boost || 0) > 0) {
+          lines.push(`굴착 임시 공격력 +${Number(card.meta.pending_attack_boost)} (다음 공격까지)`);
+        }
         if (card.meta?.pacifist) lines.push("평화주의자: 전투 안 한 자신의 턴 종료 시 ATK/DEF +1");
         const granted = card.meta?.granted_effects || [];
         const field = card.meta?.field_effects || [];
@@ -5756,6 +7152,37 @@
         return card;
       }
 
+      function usableActiveSpecs(card) {
+        if (!card || card.owner !== game.currentPlayer()?.number) return [];
+        return activeEffectSpecs(card).filter((s) => canPayActiveCost(card, s.cost));
+      }
+
+      function activeEffectCandidates(pos) {
+        if (!pos || !game?.board) return [];
+        const cell = game.board.cell(pos[0], pos[1]);
+        const out = [];
+        const seen = new Set();
+        const consider = (card, slot) => {
+          if (!card || seen.has(card.id)) return;
+          let actor = card;
+          let actorSlot = slot;
+          // 탑승 유닛이 조종을 못 쓰면 기존 동작대로 건물의 액티브 효과를 대신 사용한다.
+          if (card.category === Category.UNIT && cell.building &&
+              cell.building.boarded_unit_id === card.id && !canUseControl(card)) {
+            actor = cell.building;
+            actorSlot = "building";
+          }
+          if (!actor || seen.has(actor.id)) return;
+          const specs = usableActiveSpecs(actor);
+          if (specs.length === 0) return;
+          seen.add(actor.id);
+          out.push({ card: actor, slot: actorSlot, specs });
+        };
+        consider(cell.unit, "unit");
+        consider(cell.building, "building");
+        return out;
+      }
+
       function renderAll() {
         if (game.players.length < 2) return;
         const p = game.currentPlayer();
@@ -5777,13 +7204,16 @@
         for (const [btn, cat, label] of drawBtns) {
           const n = p.decks[cat].length;
           btn.textContent = `${label} 더미 (${n})`;
-          btn.disabled = !(game.phase === Phase.DRAW && !game.drawDoneThisTurn && n > 0 && game.winner === null);
+          const canDraw = game.phase === Phase.DRAW && game.winner === null && n > 0 &&
+            (!game.drawDoneThisTurn || Number(game.currentPlayer().bonus_draws_remaining || 0) > 0);
+          btn.disabled = !canDraw;
         }
 
         // Mode highlight
         const modeMap = {
           spin: dom.btnActive,
           active_spin: dom.btnActive,
+          active_excavate: dom.btnActive,
           grab_select: dom.btnActive,
           grab_dest: dom.btnActive,
           active_heal: dom.btnActive,
@@ -5899,7 +7329,10 @@
           const catLabel = card.category === Category.UNIT ? "유닛" : (card.category === Category.BUILDING ? "건물" : "마법");
           const statText = (card.category === Category.UNIT || card.category === Category.BUILDING)
             ? `ATK ${card.atk}  HP ${card.hp}  DEF ${card.defense}`
-            : (card.meta?.magic_type === "summon" ? "소환 마법" : (card.meta?.space_target ? "공간 지정 마법" : "일반 마법"));
+            : (card.meta?.magic_type === "bonus_draw" ? "보너스 드로우 마법"
+              : (card.meta?.magic_type === "seal" ? "봉인 마법"
+              : (card.meta?.magic_type === "summon" ? "소환 마법"
+              : (card.meta?.space_target ? "공간 지정 마법" : "일반 마법"))));
           el.innerHTML = `
             <div class="hc-name">${card.name}</div>
             <div class="hc-cat">${catLabel} · ${RACES[card.race] || card.race}</div>
@@ -5942,6 +7375,10 @@
         const mt = card.meta?.magic_type || "normal";
         game.view.greenCells.clear();
         game.view.targetMap.clear();
+        if (mt === "bonus_draw") {
+          game.view.actionMode = "no_target_magic";
+          return;
+        }
         if (mt === "summon") {
           game.view.actionMode = "summon";
           for (const [r, c] of game.summonTargets(card)) {
@@ -6022,7 +7459,8 @@
       function attackUnavailableReason(actor) {
         if (!actor) return "공격할 아군 카드를 먼저 선택하세요.";
         if (isPowerless(actor)) return `${actor.name}: 무기력 상태라 공격할 수 없습니다.`;
-        if (actor.meta?.no_attack) return `${actor.name}: 공격할 수 없는 카드입니다.`;
+        if (actor?.meta?.no_attack) return `${actor.name}: 공격할 수 없는 카드입니다.`;
+        if (isSpirit(actor)) return `${actor.name}: 정령은 공격할 수 없습니다.`;
         if (actor.category === Category.BUILDING && actor.building_type === BuildingType.STATUE) {
           return `${actor.name}: 석상은 공격할 수 없습니다.`;
         }
@@ -6274,6 +7712,113 @@
           renderAll();
           return;
         }
+        if (mode === "active_growth" || mode === "active_temple_extra") {
+          const pos = game.view.selectedPos;
+          if (!pos || !game.view.redCells.has(key)) {
+            game.log("유효한 대상 칸을 선택하세요.");
+            return;
+          }
+          const ids = game.view.targetMap.get(key) || [];
+          if (!ids.length) { game.log("유효한 대상이 없습니다."); return; }
+          let targetId = ids[0];
+          if (ids.length > 1) {
+            const cell = game.board.cell(r, c);
+            const opts = [cell.unit, cell.building]
+              .filter((t) => t && ids.includes(t.id))
+              .map((t) => ({ id: t.id, label: `${t.name} (HP ${t.hp}/${t.max_hp})` }));
+            targetId = await askTargetModal(
+              mode === "active_growth" ? "성장시킬 나무 선택" : "추가 행동력을 받을 유닛 선택",
+              "대상을 선택하세요.", opts,
+            );
+            if (targetId === null) return;
+          }
+          const [ok, msg] = mode === "active_growth"
+            ? game.activeTempleGrowTree(pos[0], pos[1], targetId)
+            : game.activeTempleGrantExtraAction(pos[0], pos[1], targetId);
+          game.log(msg);
+          if (ok) { game.clearView(); game.checkWin(); }
+          renderAll();
+          return;
+        }
+        if (mode === "active_dismantle") {
+          const pos = game.view.selectedPos;
+          if (!pos || !game.view.redCells.has(key)) {
+            game.log("파괴할 아군 고기를 선택하세요.");
+            return;
+          }
+          const ids = game.view.targetMap.get(key) || [];
+          if (!ids.length) { game.log("유효한 대상이 없습니다."); return; }
+          const [ok, msg] = game.activeDismantle(pos[0], pos[1], ids[0]);
+          game.log(msg);
+          if (ok) { game.clearView(); game.checkWin(); }
+          renderAll();
+          return;
+        }
+        if (mode === "active_butcher_dismantle") {
+          const pos = game.view.selectedPos;
+          if (!pos || !game.view.redCells.has(key)) {
+            game.log("해체할 아군 고기를 선택하세요.");
+            return;
+          }
+          const ids = game.view.targetMap.get(key) || [];
+          if (!ids.length) { game.log("유효한 대상이 없습니다."); return; }
+          const [ok, msg] = game.activeButcherDismantle(pos[0], pos[1], ids[0]);
+          game.log(msg);
+          if (ok) { game.clearView(); game.checkWin(); }
+          renderAll();
+          return;
+        }
+        if (mode === "active_priest_return" || mode === "active_priest_heal") {
+          const pos = game.view.selectedPos;
+          if (!pos || !game.view.redCells.has(key)) {
+            game.log("유효한 대상을 선택하세요.");
+            return;
+          }
+          const ids = game.view.targetMap.get(key) || [];
+          if (!ids.length) { game.log("유효한 대상이 없습니다."); return; }
+          let targetId = ids[0];
+          if (ids.length > 1) {
+            const cell = game.board.cell(r, c);
+            const opts = [cell.unit, cell.building]
+              .filter((t) => t && ids.includes(t.id))
+              .map((t) => ({ id: t.id, label: `${t.name} (HP ${t.hp}/${t.max_hp})` }));
+            targetId = await askTargetModal("대상 선택", "대상을 선택하세요.", opts);
+            if (targetId === null) return;
+          }
+          const [ok, msg] = mode === "active_priest_return"
+            ? game.activePriestReturn(pos[0], pos[1], targetId)
+            : game.activePriestHeal(pos[0], pos[1], targetId);
+          game.log(msg);
+          if (ok) { game.clearView(); game.checkWin(); }
+          renderAll();
+          return;
+        }
+        if (mode === "active_priest_summon") {
+          const pos = game.view.selectedPos;
+          if (!pos || !game.view.redCells.has(key)) {
+            game.log("정령을 소환할 사원을 선택하세요.");
+            return;
+          }
+          const ids = game.view.targetMap.get(key) || [];
+          if (!ids.length) { game.log("유효한 대상이 없습니다."); return; }
+          const [ok, msg] = game.activePriestSummonSpirit(pos[0], pos[1], ids[0]);
+          game.log(msg);
+          if (ok) { game.clearView(); game.checkWin(); }
+          renderAll();
+          return;
+        }
+        if (mode === "active_temple_summon") {
+          const pos = game.view.selectedPos;
+          if (!pos || !game.view.greenCells.has(key)) {
+            game.log("나무를 소환할 빈 칸을 선택하세요.");
+            return;
+          }
+          const [ok, msg] = game.activeTempleSummonTree(pos[0], pos[1], r, c);
+          game.log(msg);
+          if (ok) { game.clearView(); game.checkWin(); }
+          renderAll();
+          return;
+        }
         if (mode === "unboard") {
           if (!game.view.selectedPos) return;
           if (!game.view.greenCells.has(key)) {
@@ -6282,6 +7827,18 @@
           }
           const [sr, sc] = game.view.selectedPos;
           const [ok, msg] = game.unboard(sr, sc, r, c);
+          game.log(msg);
+          if (ok) { game.clearView(); game.checkWin(); }
+          renderAll();
+          return;
+        }
+        if (mode === "active_excavate" && game.view.selectedPos) {
+          if (!game.view.greenCells.has(key)) {
+            game.log("굴착할 수 없는 칸입니다.");
+            return;
+          }
+          const [sr, sc] = game.view.selectedPos;
+          const [ok, msg] = game.activeExcavate(sr, sc, r, c);
           game.log(msg);
           if (ok) { game.clearView(); game.checkWin(); }
           renderAll();
@@ -6363,6 +7920,13 @@
         if (idx === null || !p.hand[idx]) { game.log("사용할 마법 카드를 핸드에서 클릭하세요."); return; }
         const card = p.hand[idx];
         if (card.category !== Category.MAGIC) { game.log("선택한 카드가 마법이 아닙니다."); return; }
+        if (card.meta?.magic_type === "bonus_draw" || card.meta?.magic_type === "delayed_global") {
+          const [ok, msg] = game.useMagic(idx, null);
+          game.log(msg);
+          game.clearView();
+          renderAll();
+          return;
+        }
         previewMagic(card);
         if (game.view.greenCells.size === 0) {
           game.log("사용 가능한 대상이 없습니다.");
@@ -6372,6 +7936,23 @@
         }
         renderAll();
       };
+
+      async function startCorpseFeastMode(actor) {
+        const meats = game.corpseFeastTargets(actor.id);
+        if (meats.length === 0) { game.log("묘지에 지정할 수 있는 고기가 없습니다."); return; }
+        const choice = await askTargetModal(
+          "시체 포식 대상 선택", "묘지의 고기 1장을 선택하세요.",
+          meats.map((meat) => ({
+            id: meat.id,
+            label: `${meat.name} (고유 ATK ${innateStat(meat, "atk")}, HP ${innateStat(meat, "hp")})`,
+          })),
+        );
+        if (choice === null) { game.log("시체 포식 대상 선택 취소"); return; }
+        const [ok, msg] = game.activeCorpseFeast(actor.id, choice);
+        game.log(msg);
+        if (ok) { game.clearView(); game.checkWin(); }
+        renderAll();
+      }
 
       async function startReconstructMode() {
         const pos = game.view.selectedPos;
@@ -6404,13 +7985,26 @@
         if (game.phase !== Phase.PLAY) return;
         const pos = game.view.selectedPos;
         if (!pos) { game.log("액티브 효과를 사용할 카드를 먼저 선택하세요."); return; }
-        const card = selectedActiveCard();
-        if (!card || card.owner !== game.currentPlayer().number) {
-          game.log("선택한 카드는 아군 카드가 아닙니다.");
-          return;
+        const candidates = activeEffectCandidates(pos);
+        if (candidates.length === 0) { game.log("사용 가능한 액티브 효과가 없습니다."); return; }
+        let chosen = candidates[0];
+        if (candidates.length > 1) {
+          const choice = await askTargetModal(
+            "액티브 카드 선택",
+            "공존 칸에서 액티브 효과를 사용할 카드를 선택하세요.",
+            candidates.map((entry, index) => ({
+              id: String(index),
+              label: `${entry.card.name} (${entry.card.category === Category.UNIT ? "유닛" : "건물"}) — ${entry.specs.map((s) => s.label).join(", ")}`,
+            })),
+          );
+          if (choice === null) { game.log("액티브 카드 선택 취소"); return; }
+          chosen = candidates[Number(choice)];
+          if (!chosen) return;
         }
-        const specs = activeEffectSpecs(card).filter((s) => canPayActiveCost(card, s.cost));
-        if (specs.length === 0) { game.log("사용 가능한 액티브 효과가 없습니다."); return; }
+        game.view.selectedPos = [...pos];
+        game.view.selectedSlot = chosen.slot;
+        const card = chosen.card;
+        const specs = chosen.specs;
         let spec = specs[0];
         if (specs.length > 1) {
           const choice = await askTargetModal(
@@ -6421,6 +8015,121 @@
           if (choice === null) { game.log("액티브 효과 선택 취소"); return; }
           spec = specs.find((s) => s.id === choice);
           if (!spec) return;
+        }
+        if (spec.mode === "active_dismantle") {
+          game.view.actionMode = spec.mode;
+          game.view.greenCells.clear();
+          game.view.redCells.clear();
+          game.view.targetMap.clear();
+          for (const t of game.dismantleTargets(pos[0], pos[1])) {
+            const key = `${t.r},${t.c}`;
+            game.view.redCells.add(key);
+            game.view.targetMap.set(key, [t.id]);
+          }
+          game.log(`${spec.label}: 파괴할 아군 고기를 선택하세요.`);
+          renderAll();
+          return;
+        }
+        if (spec.mode === "active_butcher_dismantle") {
+          game.view.actionMode = spec.mode;
+          game.view.greenCells.clear();
+          game.view.redCells.clear();
+          game.view.targetMap.clear();
+          for (const t of game.butcherDismantleTargets(pos[0], pos[1])) {
+            const key = `${t.r},${t.c}`;
+            game.view.redCells.add(key);
+            game.view.targetMap.set(key, [t.id]);
+          }
+          game.log(`${spec.label}: 해체할 아군 고기를 선택하세요.`);
+          renderAll();
+          return;
+        }
+        if (spec.mode === "active_priest_return" || spec.mode === "active_priest_heal") {
+          game.view.actionMode = spec.mode;
+          game.view.greenCells.clear();
+          game.view.redCells.clear();
+          game.view.targetMap.clear();
+          const targets = spec.mode === "active_priest_return"
+            ? game.priestReturnTargets(pos[0], pos[1])
+            : game.priestHealTargets(pos[0], pos[1]);
+          for (const t of targets) {
+            const key = `${t.r},${t.c}`;
+            game.view.redCells.add(key);
+            if (!game.view.targetMap.has(key)) game.view.targetMap.set(key, []);
+            game.view.targetMap.get(key).push(t.id);
+          }
+          game.log(`${spec.label}: 대상을 선택하세요.`);
+          renderAll();
+          return;
+        }
+        if (spec.mode === "active_priest_summon") {
+          game.view.actionMode = spec.mode;
+          game.view.greenCells.clear();
+          game.view.redCells.clear();
+          game.view.targetMap.clear();
+          for (const t of game.priestSummonTargets(pos[0], pos[1])) {
+            const key = `${t.r},${t.c}`;
+            game.view.redCells.add(key);
+            game.view.targetMap.set(key, [t.id]);
+          }
+          game.log(`${spec.label}: 정령을 소환할 사원을 선택하세요.`);
+          renderAll();
+          return;
+        }
+        if (spec.mode === "active_temple_summon") {
+          game.view.actionMode = spec.mode;
+          game.view.greenCells.clear();
+          game.view.redCells.clear();
+          game.view.targetMap.clear();
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              if (game.canPlaceEffectTree(r, c)) game.view.greenCells.add(`${r},${c}`);
+            }
+          }
+          game.log(`${spec.label}: 빈 칸을 선택하세요.`);
+          renderAll();
+          return;
+        }
+        if (spec.mode === "active_growth" || spec.mode === "active_temple_extra") {
+          game.view.actionMode = spec.mode;
+          game.view.greenCells.clear();
+          game.view.redCells.clear();
+          game.view.targetMap.clear();
+          const cur = game.currentPlayer();
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              const cell = game.board.cell(r, c);
+              const ids = [];
+              if (spec.mode === "active_growth") {
+                const tree = cell.building;
+                if (tree && isTreeCard(tree) && tree.owner === cur.number &&
+                    Number(tree.meta?.tree_stage || 0) < 3) ids.push(tree.id);
+              } else {
+                const unit = cell.unit;
+                if (unit && unit.owner === cur.number) ids.push(unit.id);
+              }
+              if (!ids.length) continue;
+              const key = `${r},${c}`;
+              game.view.redCells.add(key);
+              game.view.targetMap.set(key, ids);
+            }
+          }
+          game.log(`${spec.label} 대상을 선택하세요.`);
+          renderAll();
+          return;
+        }
+        if (spec.mode === "active_excavate") {
+          game.view.actionMode = spec.mode;
+          game.view.greenCells.clear();
+          game.view.redCells.clear();
+          game.view.targetMap.clear();
+          for (const [rr, cc] of excavateTargetCells(game.board, pos[0], pos[1], game.currentPlayer().number, "building")) {
+            const dst = game.board.cell(rr, cc);
+            if (!dst.unit && !dst.building && !dst.ash) game.view.greenCells.add(`${rr},${cc}`);
+          }
+          game.log(`${spec.label}: 굴착할 빈칸을 선택하세요.`);
+          renderAll();
+          return;
         }
         if (spec.id === "control") {
           const [ok, msg] = game.useControl(pos[0], pos[1]);
@@ -6453,6 +8162,7 @@
           renderAll();
           return;
         }
+        if (spec.mode === "active_corpse_feast") { await startCorpseFeastMode(card); return; }
         if (spec.id === "reconstruct") { await startReconstructMode(); return; }
         game.view.actionMode = spec.mode;
         game.view.greenCells.clear();
