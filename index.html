@@ -668,8 +668,8 @@
         TOWER: "tower",
         NORMAL: "normal",
       };
-      // 나무는 건물의 세부 종류가 아니라 패시브 효과 `숲.`로 판정한다. (이름 충돌 방지)
-      const PassiveEffect = { FOREST: "숲." };
+      // 고목은 건물 세부 종류가 아니라 영웅 오라가 부여하는 상태로 판정한다.
+      const PassiveEffect = { FOREST: "숲.", HARDWOOD: "고목." };
       // 굴착 전차의 임시 공격력: 대상 칸이 행동 주체 기준 몇 행인지에 따라 결정된다.
       const EXCAVATE_ROW_ATTACK_BONUS = { 1: 1, 2: 2, 3: 3, 4: 4 };
       const DIR_ORTHO = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -697,10 +697,12 @@
       };
 
       const AI_PATCH = {
-        // AI 운영 패치: 상대 탑승 기동요새를 공격 후보로 인식했을 때 우선 타격하도록 점수를 보정한다.
-        fortressFocus: false,
-        // 완성 기동요새의 위협을 카드 가치에 반영(고정 보너스가 아니라 능력치/추가 행동력(이동·공격 기회)/전진도 기반)
-        fortressThreatValue: false,
+        // 탑승 기동요새는 '위협도(이동·공격·조종 가능 여부)'가 있을 때만 우선 타격한다.
+        fortressFocus: true,
+        // 완성 기동요새의 위협을 능력치/행동기회/전진도/실제 공격 가능성으로 평가한다.
+        fortressThreatValue: true,
+        // 중급 이상: 실제 데미지·처치 후 칸 소유·점령승·녹지화 저지를 행동 점수에 반영한다.
+        cardEffectEvaluation: true,
       };
 
       let _nextId = 1;
@@ -906,6 +908,30 @@
       });
 
 
+
+      // 폭주 전차의 액티브가 소환하는 폭주 요새: 고유효과 없는 기병 유닛.
+      function rampageFortressTemplate(rider, fortress) {
+        const atk = Math.max(0, Number(rider?.atk) || 0) + Math.max(0, Number(fortress?.atk) || 0);
+        const hp = Math.max(1, Number(rider?.max_hp || rider?.hp) || 0) +
+          Math.max(0, Number(fortress?.max_hp || fortress?.hp) || 0);
+        const defense = Math.max(0, Number(rider?.defense) || 0) + Math.max(0, Number(fortress?.defense) || 0);
+        return tmpl("폭주 요새", "unit", "pilot_dwarf", {
+          atk, hp, defense, behavior: BehaviorType.RIDER, not_drawable: true, deck_copies: 0,
+          effect: "고유효과 없는 기병 유닛. 탑승자와 기동요새의 능력치를 합산해 소환된다.",
+        });
+      }
+
+      // 엔트: 고목이 된 카드의 현재 능력치를 그대로 물려받고 귀환만 가진다.
+      function hardwoodEntTemplate(trigger) {
+        const atk = Math.max(0, Number(trigger?.atk) || 0);
+        const hp = Math.max(1, Number(trigger?.max_hp || trigger?.hp) || 0);
+        const defense = Math.max(0, Number(trigger?.defense) || 0);
+        return tmpl("엔트", "unit", "treelord_elf", {
+          atk, hp, defense, behavior: BehaviorType.WARRIOR,
+          keywords: ["return"], return: true, not_drawable: true, deck_copies: 0,
+          effect: "귀환. 고목 상태였던 카드의 현재 능력치를 그대로 가진다.",
+        });
+      }
 
       // 사제들이 소환하는 정령 유닛. 덱에는 넣지 않는 전용 템플릿이다.
       const PRIEST_SPIRIT_TEMPLATES = {
@@ -1303,32 +1329,31 @@
       // 프로모션 전용 영웅 유닛: 각 종족 1장, 드로우 불가
       const HERO_BY_RACE = {
         orc: tmpl("오크 영웅", "unit", "orc", {
-          atk: 4, hp: 4, defense: 2, behavior: "warrior", hero: true, not_drawable: true, deck_copies: 0,
+          atk: 4, hp: 4, defense: 2, behavior: "warrior", hero: true, no_coexist: true, not_drawable: true, deck_copies: 0,
         }),
         human: tmpl("인간 영웅", "unit", "human", {
-          atk: 4, hp: 4, defense: 2, behavior: "warrior", hero: true, not_drawable: true, deck_copies: 0,
+          atk: 4, hp: 4, defense: 2, behavior: "warrior", hero: true, no_coexist: true, not_drawable: true, deck_copies: 0,
         }),
         slaughter_orc: tmpl("갈고리 도살자", "unit", "slaughter_orc", {
           atk: 4, hp: 8, defense: 0, behavior: "warrior",
-          grab: true, corpse_feast: true,
-          keywords: ["slaughter", "corpse_feast"],
-          hero_aura: { keywords: ["slaughter", "corpse_feast"] },
-          hero: true, not_drawable: true, deck_copies: 0,
-          effect: "패시브: 도살과 시체 포식을 모든 아군에게 부여한다. 액티브: 그랩(이동기회 1 소모), 시체 포식(추가 소모 없음).",
+          hook_execution: { cost: "none", repeatable: true },
+          hero_aura: { max_hp: 2, lifesteal: true, target_kinds: ["unit", "building"] },
+          hero: true, no_coexist: true, not_drawable: true, deck_copies: 0,
+          effect: "패시브: 모든 아군 유닛/건물의 최대 HP+2(회복 없음), 모든 아군 유닛은 적에게 준 피해만큼 HP를 회복한다. 액티브: 갈고리 처형(같은 행/열, 경로 무장애, 내 공격력으로 처치 가능하면 소모 없이 턴 중 여러 번 발동).",
         }),
         treelord_elf: tmpl("엔트로드", "unit", "treelord_elf", {
           atk: 5, hp: 5, defense: 0, behavior: "warrior",
-          pacifist: true, mutation_aura: { target: PassiveEffect.FOREST, result: "엔트" },
-          hero: true, not_drawable: true, deck_copies: 0,
-          effect: "평화주의자. 이 영웅이 살아있는 한 공존 상태가 아닌 모든 나무를 엔트로 변이시킨다.",
+          hardwood_aura: true,
+          hardwood_ent_summon: { cost: "none" },
+          hero: true, no_coexist: true, not_drawable: true, deck_copies: 0,
+          effect: "패시브: 아군 유닛/건물 전부를 현재 능력치를 유지한 고유효과 없는 고목으로 만든다. 모든 고목은 소유자 턴 종료마다 영구 ATK+1, HP+1을 얻는다. 액티브: 모든 아군 고목을 파괴하고 그 자리에 각 고목의 능력치를 가진 귀환 엔트를 소환한다.",
         }),
         pilot_dwarf: tmpl("폭주 전차", "unit", "pilot_dwarf", {
           atk: 4, hp: 4, defense: 2, behavior: "rider",
-          hero: true, not_drawable: true, deck_copies: 0,
-          kill_extra_action: 1,
-          keywords: ["rampage"], rampage: true,
-          boarding_behavior_override: { building_type: "mobile_fortress", from: "rider", to: "rider", kill_extra_action: 1 },
-          effect: "기병 규칙(공격 전 이동 필요) + 적 처치 시 추가행동력+1. 패시브 폭주: 아군의 안전제일 효과를 없애고 철거 피해를 유닛에게도 적용한다. 탑승 기동요새는 기병 규칙과 처치 시 추가행동력+1을 따른다.",
+          hero: true, no_coexist: true, not_drawable: true, deck_copies: 0,
+          hero_aura: { building_kill_extra_action: 1, target_kinds: ["building"] },
+          rampage_fortress: { cost: "none", uses: 1 },
+          effect: "패시브: 모든 아군 건물이 적을 처치할 때 추가 행동력(이동기회+공격기회)+1을 부여한다. 액티브: 게임당 한 번, 탑승 상태의 아군 기동요새를 지정해 탑승자와 기동요새를 파괴하고 능력치를 합산한 폭주 요새를 그 자리에 소환한다.",
         }),
       };
 
@@ -1472,7 +1497,7 @@
         "reconstruct", "spin", "grab", "promote", "dismantle",
         "temple_growth", "temple_summon", "temple_extra_action",
         "priest_spirit_summon", "priest_return_grant", "priest_heal", "butcher_dismantle",
-        "corpse_feast",
+        "corpse_feast", "hook_execution", "rampage_fortress", "hardwood_ent_summon",
       ]);
       function activeCostOf(spec) {
         return (typeof game !== "undefined" && spec && Object.prototype.hasOwnProperty.call(spec, "cost"))
@@ -1602,6 +1627,8 @@
       // Single source of truth for coexist compatibility (used by preview and engine)
       function canCoexist(building, unit) {
         if (!building || !unit) return true;
+        // 영웅과 공존 불가 카드는 어떤 공존 방식으로도 같은 칸에 있을 수 없다.
+        if (hasNoCoexist(building) || hasNoCoexist(unit)) return false;
         // 공존은 적/아군 무관이 아니라 같은 소유자(아군)끼리만 성립한다.
         if (building.owner !== null && unit.owner !== null && building.owner !== unit.owner) return false;
         let mode = building.meta?.coexist_mode || unit.meta?.coexist_mode;
@@ -1746,13 +1773,72 @@
         return hasPassiveEffect(card, PassiveEffect.FOREST);
       }
       function hasNoCoexist(card) {
-        return Boolean(card?.meta?.no_coexist || card?.meta?.cannot_coexist || card?.meta?.coexist_disabled);
+        // 영웅은 공존 대상이 될 수 없다. (탑승·수용·합체 모두 포함)
+        return Boolean(card?.meta?.hero || card?.meta?.no_coexist ||
+          card?.meta?.cannot_coexist || card?.meta?.coexist_disabled);
       }
       function cellForbidsBuilding(cell) {
         return Boolean(cell?.no_building || cell?.building_forbidden);
       }
       function hasGrab(card) {
         return Boolean(card?.meta?.grab);
+      }
+      function hasHookExecution(card) {
+        return Boolean(card?.meta?.hook_execution);
+      }
+      function hasRampageFortress(card) {
+        return Boolean(card?.meta?.rampage_fortress);
+      }
+      function rampageFortressUsed(gameRef, owner) {
+        return Boolean(gameRef?.rampage_fortress_used?.[owner]);
+      }
+      function canUseRampageFortress(card) {
+        return Boolean(hasRampageFortress(card) && !rampageFortressUsed(game, card?.owner));
+      }
+      function isHardwoodCard(card) {
+        return Boolean(card && (card.meta?.hardwood || hasPassiveEffect(card, PassiveEffect.HARDWOOD)));
+      }
+      // 영웅 오라 값을 필드에서 매번 계산한다. 출처 영웅이 떠나면 자동으로 사라진다.
+      function heroAuraValue(gameRef, owner, key) {
+        if (!gameRef?.board || owner === null || owner === undefined || !key) return 0;
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const hero = gameRef.board.cell(r, c).unit;
+            if (!hero || hero.owner !== owner || hero.meta?.hero !== true) continue;
+            const value = Number(hero.meta?.hero_aura?.[key] || 0);
+            if (value > 0 && canUsePassiveEffects(hero)) return value;
+          }
+        }
+        return 0;
+      }
+      function hasLifestealAura(gameRef, owner) {
+        return heroAuraValue(gameRef, owner, "lifesteal") > 0;
+      }
+      function hookExecutionDamage(card, target) {
+        if (!card) return 0;
+        const atk = Math.max(0, Number(card.atk) || 0);
+        const demolition = target?.category === Category.BUILDING ? demolitionValue(card) : 0;
+        const boost = Math.max(0, Number(card.meta?.pending_attack_boost || 0));
+        return atk + demolition + boost;
+      }
+      function canHookExecuteTarget(card, target) {
+        if (!card || !target || target.owner === card.owner || !hasHookExecution(card)) return false;
+        if (!game?.board || !game.board.find(card.id)) return false;
+        const from = game.board.find(card.id);
+        const to = game.board.find(target.id);
+        if (!to) return false;
+        if (from.r !== to.r && from.c !== to.c) return false;
+        const dr = Math.sign(to.r - from.r), dc = Math.sign(to.c - from.c);
+        let r = from.r + dr, c = from.c + dc;
+        while (r !== to.r || c !== to.c) {
+          const cell = game.board.cell(r, c);
+          if (cell.unit || cell.building) return false;
+          r += dr; c += dc;
+        }
+        if (!Rules.isAttackTargetable(card, target) || isInvincible(target)) return false;
+        const amount = hookExecutionDamage(card, target);
+        const total = Math.max(0, Number(target.hp) || 0) + Math.max(0, Number(target.defense) || 0);
+        return amount >= total;
       }
       const EXTRA_ACTION_LABEL = "추가 행동력(이동기회+공격기회)";
       const ACTIVE_COST_LABEL = { move: "이동기회", attack: "공격기회", extra_action: EXTRA_ACTION_LABEL, none: "추가 소모 없음" };
@@ -1831,6 +1917,13 @@
       function activeEffectSpecs(card) {
         if (!card) return [];
         const specs = [];
+        // 갈고리 처형은 조건 충족 시 턴 중 여러 번, 소모 없이 사용한다.
+        if (hasHookExecution(card)) {
+          specs.push({
+            id: "hook_execution", label: "갈고리 처형", cost: activeCostOf(card.meta.hook_execution),
+            mode: "active_hook_execution", repeatable: true,
+          });
+        }
         if (!canUseActiveEffect(card)) return specs;
         // 탑승 중인 유닛은 조종 외의 고유 효과를 발동할 수 없다.
         if (card.category === Category.UNIT && boardingBuildingForUnit(card)) {
@@ -1901,6 +1994,18 @@
             label: spec.label || "해체",
             cost: activeCostOf(spec),
             mode: "active_butcher_dismantle",
+          });
+        }
+        if (card.meta?.hardwood_ent_summon) {
+          specs.push({
+            id: "hardwood_ent_summon", label: "고목 엔트 소환",
+            cost: activeCostOf(card.meta.hardwood_ent_summon), mode: "active_hardwood_ent",
+          });
+        }
+        if (canUseRampageFortress(card)) {
+          specs.push({
+            id: "rampage_fortress", label: "폭주 요새 합체",
+            cost: activeCostOf(card.meta.rampage_fortress), mode: "active_rampage_fortress",
           });
         }
         if (card.meta?.excavate && isBoardedFortress(card) && Number(card.attack_chances || 0) > 0) {
@@ -2044,9 +2149,12 @@
         const extra = Math.max(0, Number(card?.extra_actions || 0));
         return { basic, extra, total: basic + extra };
       }
-      function killExtraActionValue(card) {
+      function killExtraActionValue(card, gameRef = null) {
         if (!card) return 0;
-        return Math.max(0, Number(card.meta?.kill_extra_action || card.meta?.boarding_kill_extra_action || 0));
+        const direct = Math.max(0, Number(card.meta?.kill_extra_action || card.meta?.boarding_kill_extra_action || 0));
+        const aura = card.category === Category.BUILDING
+          ? heroAuraValue(gameRef, card.owner, "building_kill_extra_action") : 0;
+        return direct + aura;
       }
       function syncActionChances(card) {
         if (!card) return;
@@ -2147,6 +2255,7 @@
         canCoexist(building, unit) { return canCoexist(building, unit); }
         applyBoarding(building, unit) {
           if (!building || !unit) return;
+          if (hasNoCoexist(building) || hasNoCoexist(unit)) return;
           if (building.boarded_unit_id === unit.id) return;
           if (ENGINE_PATCH.firstTurnBoardingLock && building.building_type === BuildingType.MOBILE_FORTRESS &&
               building.owner === game.turnNumber) {
@@ -2815,6 +2924,43 @@
           },
         });
         if (ok) gameRef.log(`오크 푸줏간: ${removed.name}이(가) 아군 소유 고기로 도살되었다.`);
+      }
+
+      // 트리로드 영웅의 고목 오라: 현재 능력치는 유지하고 고유 효과만 제거한다.
+      function transformCardToHardwood(game, card, hero) {
+        if (!game?.board || !card || !hero || isHardwoodCard(card)) return false;
+        if (card.owner !== hero.owner || !game.board.find(card.id)) return false;
+        const pos = game.board.find(card.id);
+        const originalName = card.name;
+        const wasHero = Boolean(card.meta?.hero);
+        card.name = `${originalName} (고목)`;
+        card.keywords = [];
+        card.temp_buffs = [];
+        card.merged_parts = [];
+        if (card.category === Category.BUILDING) card.building_type = BuildingType.STATUE;
+        else card.behavior = BehaviorType.WARRIOR;
+        card.effect = "고유효과 없는 고목. 소유자 턴 종료마다 ATK+1, HP+1을 영구히 얻는다.";
+        const meta = {
+          hardwood: true,
+          hardwood_from: originalName,
+          hardwood_source_id: hero.id,
+          hardwood_transformed_turn: game.turnNumber,
+          passive_effects: [PassiveEffect.FOREST, PassiveEffect.HARDWOOD],
+        };
+        // 영웅이 고목이 되어도 자신의 엑티브 효과는 계속 사용할 수 있다.
+        if (wasHero) {
+          meta.hero = true;
+          meta.not_drawable = true;
+          meta.hardwood_hero_active = true;
+          if (card.meta?.hero_action_locked) meta.hero_action_locked = true;
+          if (card.meta?.hero_action_unlock_turn) meta.hero_action_unlock_turn = card.meta.hero_action_unlock_turn;
+        }
+        card.meta = meta;
+        game.emitEvent("HARDWOOD_TRANSFORMED", {
+          source: hero, target: card, player: hero.owner,
+          data: { r: pos.r, c: pos.c, from: originalName },
+        });
+        return true;
       }
 
       // 같은 자리에 소환을 시도하는 효과가 여러 개일 때만 우선순위를 적용한다.
@@ -3531,8 +3677,50 @@
             }
           }
         },
+        applyHardwoodAuras(game) {
+          if (!game?.board) return;
+          for (let hr = 0; hr < ROWS; hr++) {
+            for (let hc = 0; hc < COLS; hc++) {
+              const hero = game.board.cell(hr, hc).unit;
+              if (!hero?.meta?.hardwood_aura || hero.meta?.hero !== true || !canUsePassiveEffects(hero)) continue;
+              for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                  const cell = game.board.cell(r, c);
+                  for (const card of [cell.unit, cell.building]) {
+                    if (card && card.owner === hero.owner) transformCardToHardwood(game, card, hero);
+                  }
+                }
+              }
+            }
+          }
+        },
+        applyHardwoodGrowth(game, playerNum) {
+          if (!game?.board) return;
+          const atkTag = `hardwood_growth_atk_${game.turnNumber}`;
+          const hpTag = `hardwood_growth_hp_${game.turnNumber}`;
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              const cell = game.board.cell(r, c);
+              for (const card of [cell.unit, cell.building]) {
+                if (!card || card.owner !== playerNum || !isHardwoodCard(card)) continue;
+                if (!game.board.find(card.id)) continue;
+                const atk = Effects.grantPermanentEffect(game, card,
+                  { stat: "atk", value: 1, effect_tag: atkTag }, null);
+                const hp = Effects.grantPermanentEffect(game, card,
+                  { stat: "max_hp", value: 1, effect_tag: hpTag }, null);
+                const healed = Effects.healHp(card, 1);
+                game.emitEvent("HARDWOOD_GROWN", {
+                  source: null, target: card, player: playerNum,
+                  data: { atk: Boolean(atk), hp: Boolean(hp), healed },
+                });
+                game.log(`고목 성장: ${card.name} ATK+${atk ? 1 : 0}, HP+${hp ? 1 : 0}`);
+              }
+            }
+          }
+        },
         applyMutationAuras(game) {
           if (!game) return;
+          this.applyHardwoodAuras(game);
           for (let hr = 0; hr < ROWS; hr++) {
             for (let hc = 0; hc < COLS; hc++) {
               const hero = game.board.cell(hr, hc).unit;
@@ -3554,8 +3742,10 @@
           for (let hr = 0; hr < ROWS; hr++) {
             for (let hc = 0; hc < COLS; hc++) {
               const hero = game.board.cell(hr, hc).unit;
-              const keys = hero?.meta?.hero_aura?.keywords;
-              if (!hero?.meta?.hero || !Array.isArray(keys) || !canUsePassiveEffects(hero)) continue;
+              const aura = hero?.meta?.hero_aura;
+              if (!hero?.meta?.hero || !aura || !canUsePassiveEffects(hero)) continue;
+              const keys = Array.isArray(aura.keywords) ? aura.keywords : [];
+              const maxHp = Math.max(0, Number(aura.max_hp || 0));
               const granted = [];
               for (let r = 0; r < ROWS; r++) {
                 for (let c = 0; c < COLS; c++) {
@@ -3564,6 +3754,13 @@
                     if (!ally || ally.owner !== hero.owner || !game.board.find(ally.id)) continue;
                     if (!canMageAffect(hero, ally)) continue;
                     for (const key of keys) if (grantKeywordToCard(ally, key)) granted.push(`${ally.name}:${key}`);
+                    if (maxHp > 0) {
+                      const buff = Effects.addFieldBuff(game, hero, ally, {
+                        stat: "max_hp", value: maxHp, effect_tag: "hero_aura_max_hp",
+                        target_kinds: aura.target_kinds || ["unit", "building"], target_race: null,
+                      });
+                      if (buff) granted.push(`${ally.name}:max_hp+${maxHp}`);
+                    }
                   }
                 }
               }
@@ -3571,7 +3768,7 @@
                 game.emitEvent("HERO_AURA_GRANTED", {
                   source: hero, target: null, player: hero.owner, data: { keywords: keys, granted },
                 });
-                game.log(`영웅 패시브: ${hero.name}이(가) 아군에게 ${keys.join(", ")} 부여`);
+                game.log(`영웅 패시브: ${hero.name}이(가) 아군에게 효과를 부여`);
               }
             }
           }
@@ -3938,7 +4135,9 @@
           const stat = spec.stat;
           const value = Number(spec.value ?? 0);
           if (!stat || value === 0 || typeof target[stat] !== "number") return null;
-          if (!isAlly(target, source.owner, source.race, spec.target_kinds || spec.ally_kinds)) return null;
+          if (!isAlly(target, source.owner,
+            Object.prototype.hasOwnProperty.call(spec, "target_race") ? spec.target_race : source.race,
+            spec.target_kinds || spec.ally_kinds)) return null;
           if (spec.target_behavior && target.behavior !== spec.target_behavior) return null;
           if (spec.target_race && target.race !== spec.target_race) return null;
           const tag = spec.effect_tag || spec.tag || null;
@@ -4130,9 +4329,9 @@
           Effects.clearProtectionFromSource(game, removed);
           game.emitEvent(cause === "combat" ? "KILLED" : "DESTROYED", { source: killer, target: removed, player: killer?.owner ?? null, data: { cause } });
 
-          if (cause === "combat" && killer && killExtraActionValue(killer) > 0 && killer.owner !== null) {
+          if (cause === "combat" && killer && killExtraActionValue(killer, game) > 0 && killer.owner !== null) {
             if (game.board.find(killer.id)) {
-              const bonus = killExtraActionValue(killer);
+              const bonus = killExtraActionValue(killer, game);
               Effects.grantExtraAction(killer, bonus);
               game.log(`처치 보상: ${killer.name} 추가 행동력+${bonus}`);
             }
@@ -4186,6 +4385,7 @@
           this._removing = new Set();
           this.pendingMagicEffects = [];
           this._syncingFieldBuffs = false;
+          this.rampage_fortress_used = { 1: false, 2: false };
           this.view = {
             selectedHandIndex: null,
             selectedPos: null,
@@ -4255,6 +4455,27 @@
             game.applySpecialSummonEffects(ev.target);
           });
           this.on("KILLED", (ev, game) => { if (ev.target) game.log(`트리거(처치시): ${ev.target.name}`); });
+          this.on("DAMAGE_DEALT", (ev, game) => {
+            const source = ev.source;
+            const target = ev.target;
+            if (!source || source.category !== Category.UNIT || source.owner === null) return;
+            if (!target || target.owner === source.owner || !game.board.find(source.id)) return;
+            if (!hasLifestealAura(game, source.owner) || !canUsePassiveEffects(source)) return;
+            const data = ev.data || {};
+            const amount = data.amount !== undefined
+              ? Math.max(0, Number(data.amount) || 0)
+              : Math.max(0, Number(data.hp_damage) || 0) +
+                Math.max(0, Number(data.defense_damage) || 0) +
+                Math.max(0, Number(data.stance_damage) || 0);
+            if (amount <= 0) return;
+            const healed = Effects.healHp(source, amount);
+            if (healed > 0) {
+              game.emitEvent("LIFESTEAL", {
+                source, target, player: source.owner, data: { dealt: amount, healed },
+              });
+              game.log(`시체 포식: ${source.name}이(가) 준 피해 ${amount}만큼 HP+${healed} 회복`);
+            }
+          });
           this.on("DESTROYED", (ev, game) => { if (ev.target) game.log(`트리거(파괴시): ${ev.target.name}`); });
           this.on("SLAUGHTER_TRIGGERED", (ev, game) => { if (ev.source) game.log(`트리거(도살): ${ev.source.name}`); });
           this.on("SPELL_USED", (ev, game) => { if (ev.source) game.log(`트리거(효과시/마법사용): ${ev.source.name}`); });
@@ -4281,6 +4502,7 @@
           this._removing = new Set();
           this.pendingMagicEffects = [];
           this._syncingFieldBuffs = false;
+          this.rampage_fortress_used = { 1: false, 2: false };
           this.players = [
             { number: 1, race: p1Race, decks: buildDecks(p1Race, 1), hand: [], graveyard: [], bonus_draws: [], bonus_draws_remaining: 0 },
             { number: 2, race: p2Race, decks: buildDecks(p2Race, 2), hand: [], graveyard: [], bonus_draws: [], bonus_draws_remaining: 0 },
@@ -5030,6 +5252,57 @@
           return [true, `그랩: ${enemy.name} -> (${r + 1},${c + 1})`];
         }
 
+        hookExecutionTargets(sr, sc) {
+          const p = this.currentPlayer();
+          const actor = this.board.cell(sr, sc).unit;
+          if (!p || !actor || actor.owner !== p.number || !hasHookExecution(actor)) return [];
+          const out = [];
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              const cell = this.board.cell(r, c);
+              for (const target of [cell.unit, cell.building]) {
+                if (canHookExecuteTarget(actor, target) && !out.some((t) => t.id === target.id)) {
+                  out.push({ r, c, id: target.id });
+                }
+              }
+            }
+          }
+          return out;
+        }
+
+        activeHookExecution(sr, sc, targetId) {
+          const p = this.currentPlayer();
+          if (this.phase !== Phase.PLAY) return [false, "플레이 페이즈가 아닙니다."];
+          const actor = this.board.cell(sr, sc).unit;
+          if (!actor || actor.owner !== p.number || !hasHookExecution(actor)) {
+            return [false, "갈고리 처형을 사용할 수 있는 아군이 아닙니다."];
+          }
+          const target = this.board.find(targetId)?.card || null;
+          if (!target || !canHookExecuteTarget(actor, target)) {
+            return [false, "갈고리 처형 조건을 충족하지 못했습니다."];
+          }
+          const amount = hookExecutionDamage(actor, target);
+          const before = { hp: Number(target.hp) || 0, defense: Number(target.defense) || 0 };
+          Effects.damageCombat(target, amount);
+          this.emitEvent("ATTACK_DECLARED", { source: actor, target, player: p.number });
+          this.emitEvent("ACTIVE_EFFECT_USED", {
+            source: actor, target, player: p.number,
+            data: { id: "hook_execution", amount, repeatable: true },
+          });
+          this.emitEvent("DAMAGE_DEALT", {
+            source: actor, target, player: p.number,
+            data: {
+              defense_damage: Math.max(0, before.defense - (Number(target.defense) || 0)),
+              hp_damage: Math.max(0, before.hp - (Number(target.hp) || 0)),
+              stance_damage: 0, kind: "hook_execution",
+            },
+          });
+          if (Effects.isDead(target) && this.board.find(target.id)) {
+            Effects.moveCardToGrave(this, target, "combat", actor);
+          }
+          return [true, `갈고리 처형: ${actor.name} -> ${target.name} (공격력 ${amount})`];
+        }
+
         promoteUnit(unit) {
           if (!unit || unit.category !== Category.UNIT || unit.meta?.hero || unit.owner === null) {
             return [false, "프로모션할 수 없는 유닛입니다."];
@@ -5042,6 +5315,9 @@
           if (!template) return [false, "해당 종족의 영웅이 없습니다."];
           const pos = this.board.find(unit.id);
           if (!pos) return [false, "유닛을 찾을 수 없습니다."];
+          if (this.board.cell(pos.r, pos.c).building) {
+            return [false, "영웅은 건물과 공존할 수 없어 빈 칸에서만 프로모션할 수 있습니다."];
+          }
 
           markActiveUsed(unit);
           Effects.clearFieldBuffsFromSource(this, unit, "used", null);
@@ -5069,6 +5345,158 @@
           Effects.applyMutationAuras(this);
           Effects.applyHeroBuildingExtraActionBonuses(this);
           return [true, `프로모션: ${hero.name}`];
+        }
+
+        rampageFortressTargets(sr, sc) {
+          const p = this.currentPlayer();
+          const actor = this.board.cell(sr, sc).unit;
+          if (!p || !actor || actor.owner !== p.number || !canUseRampageFortress(actor)) return [];
+          const out = [];
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              const cell = this.board.cell(r, c);
+              const building = cell.building;
+              if (!building || building.owner !== p.number) continue;
+              if (building.building_type !== BuildingType.MOBILE_FORTRESS) continue;
+              if (building.boarded_unit_id === null || building.boarded_unit_id === undefined) continue;
+              const rider = cell.unit;
+              if (!rider || rider.id !== building.boarded_unit_id || rider.owner !== p.number) continue;
+              out.push({ r, c, id: building.id, unitId: rider.id });
+            }
+          }
+          return out;
+        }
+
+        activeRampageFortress(sr, sc, targetId) {
+          const p = this.currentPlayer();
+          if (this.phase !== Phase.PLAY) return [false, "플레이 페이즈가 아닙니다."];
+          const actor = this.board.cell(sr, sc).unit;
+          if (!actor || actor.owner !== p.number || !canUseRampageFortress(actor)) {
+            return [false, "폭주 요새 합체를 사용할 수 없습니다."];
+          }
+          if (!canUseActiveEffect(actor)) return [false, "이 카드는 이번 턴에 이미 액티브 효과를 사용했습니다."];
+          const target = this.rampageFortressTargets(sr, sc).find((t) => t.id === targetId);
+          if (!target) return [false, "지정할 수 있는 탑승 상태의 아군 기동요새가 없습니다."];
+          const fortress = this.board.find(targetId)?.card;
+          const cell = this.board.cell(target.r, target.c);
+          const rider = cell.unit;
+          if (!fortress || fortress.building_type !== BuildingType.MOBILE_FORTRESS ||
+              !rider || rider.id !== fortress.boarded_unit_id || rider.owner !== p.number) {
+            return [false, "탑승자와 기동요새가 모두 있는 칸을 지정해야 합니다."];
+          }
+          const pos = { r: target.r, c: target.c };
+          const stats = {
+            atk: Math.max(0, Number(rider.atk) || 0) + Math.max(0, Number(fortress.atk) || 0),
+            hp: Math.max(1, Number(rider.max_hp || rider.hp) || 0) +
+              Math.max(0, Number(fortress.max_hp || fortress.hp) || 0),
+            defense: Math.max(0, Number(rider.defense) || 0) + Math.max(0, Number(fortress.defense) || 0),
+          };
+          markActiveUsed(actor);
+          this.rampage_fortress_used[p.number] = true;
+          const riderName = rider.name;
+          const fortressName = fortress.name;
+          Effects.clearFieldBuffsFromSource(this, actor, "used", null);
+          Effects.moveCardToGrave(this, rider, "used", null);
+          Effects.moveCardToGrave(this, fortress, "used", null);
+          const template = rampageFortressTemplate(stats, { atk: 0, max_hp: 0, defense: 0 });
+          const rampage = makeInstance(template, p.number);
+          rampage.meta.special_summon = true;
+          rampage.meta.rampage_from = `${riderName} + ${fortressName}`;
+          rampage.summoned = true;
+          rampage.turn_entered = this.turnNumber;
+          Effects.resetRuntimeForTurn(rampage);
+          const [ok, msg] = this.board.place(rampage, pos.r, pos.c);
+          if (!ok) return [false, msg];
+          Effects.syncFieldBuffs(this);
+          this.emitEvent("ACTIVE_EFFECT_USED", {
+            source: actor, target: rampage, player: p.number,
+            data: { id: "rampage_fortress", stats },
+          });
+          this.emitEvent("RAMPAGE_FORTRESS_SUMMONED", {
+            source: actor, target: rampage, player: p.number,
+            data: { r: pos.r, c: pos.c, from: [riderName, fortressName], ...stats },
+          });
+          return [true, `폭주 요새: ${riderName} + ${fortressName} -> (${pos.r + 1},${pos.c + 1}) ATK ${stats.atk}/HP ${stats.hp}/DEF ${stats.defense}`];
+        }
+
+        hardwoodEntTargets(sr, sc) {
+          const p = this.currentPlayer();
+          const actor = this.board.cell(sr, sc).unit;
+          if (!p || !actor || actor.owner !== p.number ||
+              !actor.meta?.hardwood_hero_active || !canUseActiveEffect(actor)) return [];
+          const out = [];
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              const cell = this.board.cell(r, c);
+              for (const card of [cell.unit, cell.building]) {
+                if (card && card.owner === p.number && isHardwoodCard(card)) {
+                  out.push({ r, c, id: card.id });
+                }
+              }
+            }
+          }
+          return out;
+        }
+
+        activeHardwoodEntSummon(sr, sc) {
+          const p = this.currentPlayer();
+          if (this.phase !== Phase.PLAY) return [false, "플레이 페이즈가 아닙니다."];
+          const actor = this.board.cell(sr, sc).unit;
+          if (!actor || actor.owner !== p.number || !actor.meta?.hardwood_hero_active) {
+            return [false, "고목 엔트 소환을 사용할 수 있는 아군이 아닙니다."];
+          }
+          if (!canUseActiveEffect(actor)) return [false, "이 카드는 이번 턴에 이미 액티브 효과를 사용했습니다."];
+          const targets = this.hardwoodEntTargets(sr, sc);
+          if (targets.length === 0) return [false, "파괴할 아군 고목이 없습니다."];
+          const grouped = new Map();
+          for (const t of targets) {
+            const key = `${t.r},${t.c}`;
+            if (!grouped.has(key)) grouped.set(key, { r: t.r, c: t.c, cards: [] });
+            const found = this.board.find(t.id);
+            if (found) grouped.get(key).cards.push(found.card);
+          }
+          markActiveUsed(actor);
+          const summoned = [];
+          for (const entry of grouped.values()) {
+            const trigger = entry.cards.find((card) => card.id === actor.id) || entry.cards[0];
+            const stats = {
+              atk: Math.max(0, Number(trigger.atk) || 0),
+              hp: Math.max(1, Number(trigger.max_hp || trigger.hp) || 0),
+              defense: Math.max(0, Number(trigger.defense) || 0),
+            };
+            const from = entry.cards.map((card) => card.meta?.hardwood_from || card.name).join(" + ");
+            for (const card of entry.cards) {
+              if (!this.board.find(card.id)) continue;
+              this.board.remove(card.id);
+              if (card.owner) this.players[card.owner - 1].graveyard.push(card);
+              this.emitEvent("DESTROYED", {
+                source: actor, target: card, player: p.number, data: { cause: "hardwood_ent" },
+              });
+            }
+            const ent = makeInstance(hardwoodEntTemplate(trigger), p.number);
+            ent.meta.special_summon = true;
+            ent.meta.ent_trigger = from;
+            ent.summoned = true;
+            ent.turn_entered = this.turnNumber;
+            Effects.resetRuntimeForTurn(ent);
+            const [ok, msg] = this.board.place(ent, entry.r, entry.c);
+            if (!ok) {
+              this.log(`엔트 소환 실패 (${entry.r + 1},${entry.c + 1}): ${msg}`);
+              continue;
+            }
+            summoned.push(ent);
+            this.emitEvent("SPECIAL_SUMMONED", {
+              source: trigger, target: ent, player: p.number,
+              data: { r: entry.r, c: entry.c, hardwood: true, from },
+            });
+          }
+          Effects.syncFieldBuffs(this);
+          Effects.syncTreeGuardians(this);
+          this.emitEvent("ACTIVE_EFFECT_USED", {
+            source: actor, target: null, player: p.number,
+            data: { id: "hardwood_ent_summon", destroyed: targets.length, summoned: summoned.length },
+          });
+          return [true, `고목 엔트 소환: 고목 ${targets.length}장 파괴, 엔트 ${summoned.length}장 소환`];
         }
 
         mutateUnit(unit, resultTemplate, options = {}) {
@@ -6235,6 +6663,7 @@
           Effects.expirePowerless(this, this.turnNumber);
           Effects.expireSeals(this, this.turnNumber);
           Effects.applyPacifistRewards(this, p.number);
+          Effects.applyHardwoodGrowth(this, p.number);
           this.emitEvent("PHASE_END", { player: p.number, data: { phase: "play" } });
           this.log(`P${p.number} ??? ??: ??? ??/?? ?? ??/?? ?? ??`);
           const nextTurn = this.turnNumber + 1;
@@ -6397,16 +6826,43 @@
       function aiCountOwn(playerNum, category) {
         return aiOwnEntries(playerNum).filter((x) => x.card.category === category).length;
       }
-      function aiFortressThreat(card) {
-        if (!isBoardedFortress(card)) return 0;
-        const behavior = boardingBehavior(card);
-        const ready = Math.min(2, (Number(card.move_chances) || 0) + (Number(card.attack_chances) || 0));
-        const progress = 4 - Math.min(4, aiDistanceToGoal(game.board.find(card.id)?.r ?? 1.5, card.owner));
-        return (Number(card.atk) || 0) * 1.3 + (Number(card.hp) || 0) * 0.5 +
-          (Number(card.defense) || 0) * 0.3 + ready * 2 + progress * 0.5 +
-          ((behavior === BehaviorType.RIDER) ? 1.5 : 0);
+      // 탑승 자체가 아니라 탑승 후 실제로 이동·공격·조종이 가능한지로 위협도를 잡는다.
+      function aiFortressThreat(card, board = game.board) {
+        if (!AI_PATCH.fortressThreatValue || !isBoardedFortress(card)) return 0;
+        const pos = board && typeof board.find === "function" ? board.find(card.id) : null;
+        if (!pos) return 0;
+        const { r, c } = pos;
+        const move = Math.max(0, Number(card.move_chances) || 0);
+        const attack = Math.max(0, Number(card.attack_chances) || 0);
+        const crew = board.cell(r, c).unit;
+        const control = activeEffectSpecs(card).some((s) => s.id === "control" && canPayActiveCost(card, s.cost)) ||
+          Boolean(crew && activeEffectSpecs(crew).some((s) => s.id === "control" && canPayActiveCost(crew, s.cost)));
+        const moves = move > 0 ? Rules.moveTargets(board, r, c, card.owner, "building") : [];
+        const attacks = attack > 0 ? Rules.attackTargets(board, r, c, card.owner) : [];
+        let attackAfterMove = false;
+        if (!attacks.length && moves.length && board && typeof board.cell === "function") {
+          const sim = aiSimulatedBoard();
+          const simCard = sim.cell(r, c).building;
+          if (simCard) {
+            sim.cell(r, c).building = null;
+            for (const [mr, mc] of moves) {
+              if (aiDistanceToGoal(mr, card.owner) > aiDistanceToGoal(r, card.owner)) continue;
+              sim.cell(mr, mc).building = simCard;
+              if (Rules.attackTargets(sim, mr, mc, card.owner).length > 0) attackAfterMove = true;
+              sim.cell(mr, mc).building = null;
+              if (attackAfterMove) break;
+            }
+          }
+        }
+        if (!moves.length && !attacks.length && !attackAfterMove && !control) return 0;
+        const progress = 4 - Math.min(4, aiDistanceToGoal(r, card.owner));
+        const ready = Math.min(2, move + attack);
+        return Math.max(0, Number(card.atk) || 0) * 0.8 +
+          Math.max(0, Number(card.hp) || 0) * 0.25 + demolitionValue(card) * 1.5 +
+          ready * 1.5 + progress * 0.8 + (attacks.length ? 3 : 0) +
+          (attackAfterMove ? 2 : 0) + (control ? 2 : 0);
       }
-      function aiCardValue(card) {
+      function aiCardValue(card, board = game.board) {
         if (!card) return 0;
         if (card.category === Category.MAGIC) return 1.5;
         const atk = Number(card.atk) || 0;
@@ -6415,12 +6871,114 @@
         const keywords = Array.isArray(card.keywords) ? card.keywords.length : 0;
         let value = atk * 1.4 + hp + def * 0.8 + keywords * 0.4 +
           (card.meta?.hero ? 5 : 0) + (card.category === Category.BUILDING ? 1 : 0);
-        if (AI_PATCH.fortressThreatValue) value += aiFortressThreat(card);
+        value += aiFortressThreat(card, board);
         return value;
       }
       function aiDistanceToGoal(row, playerNum) {
         return Math.abs(row - Rules.frontRow(playerNum === 1 ? 2 : 1));
       }
+      // ---- 카드 효과 기반 평가용 헬퍼 (중급 이상) ----
+      let _aiStubId = 10000;
+      function aiStubCard(fields) { return Object.assign({ id: --_aiStubId, meta: {} }, fields); }
+
+      // 칸 소유자: 유닛+건물 공존도 1칸, 잿더미/빈칸은 0칸.
+      function aiCellOwner(board, r, c) {
+        if (!board) return null;
+        const cell = board.cell(r, c);
+        if (!cell || cell.ash) return null;
+        if (cell.unit) return cell.unit.owner;
+        if (cell.building) return cell.building.owner;
+        return null;
+      }
+      function aiRowHasOwner(board, r, owner) {
+        for (let c = 0; c < COLS; c++) if (aiCellOwner(board, r, c) === owner) return true;
+        return false;
+      }
+      function aiOccupationSnapshot(board, viewer) {
+        const foe = viewer === 1 ? 2 : 1;
+        let mine = 0, enemy = 0;
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const owner = aiCellOwner(board, r, c);
+            if (owner === viewer) mine++;
+            else if (owner === foe) enemy++;
+          }
+        }
+        const need = typeof board?.winThreshold === "function" ? board.winThreshold() : game.board.winThreshold();
+        return { mine, enemy, need };
+      }
+
+      // 실제 전투 피해 = 기본 ATK + 철거(건물/폭주) + 굴착 임시 공격력. 마법사는 DEF 무시.
+      function aiAttackResult(attacker, target, playerNum) {
+        const atk = Math.max(0, Number(attacker?.atk) || 0);
+        const demo = demolitionValue(attacker);
+        const demoApplies = demo > 0 && (target?.category === Category.BUILDING || hasActiveRampage(game, playerNum));
+        const boost = Math.max(0, Number(attacker?.meta?.pending_attack_boost || 0));
+        const amount = atk + (demoApplies ? demo : 0) + boost;
+        const hp = Math.max(0, Number(target?.hp) || 0);
+        const def = Math.max(0, Number(target?.defense) || 0);
+        const mageAttack = isMage(attacker);
+        const total = mageAttack ? hp : def + hp;
+        const guarded = isInvincible(target) || (!mageAttack && immuneCombatDamage(target));
+        const kill = !guarded && total > 0 && amount >= total;
+        const dealt = guarded ? 0 : Math.max(0, Math.min(amount, total));
+        return { amount, demo: demoApplies ? demo : 0, boost, hp, def, total, kill, dealt, mageAttack };
+      }
+
+      // 처치 후 칸 소유: 도살/귀환/사제 귀환/푸줏간의 실제 우선순위를 그대로 적용한다.
+      function aiDeathOutcome(target, killer, pos, playerNum) {
+        if (!target || !pos) return { owner: null, kind: "empty", card: null };
+        const active = game.currentPlayer()?.number ?? playerNum;
+        const entries = [];
+        if (killer && hasKeyword(killer, "slaughter") && canUsePassiveEffects(killer) && target.category === Category.UNIT) {
+          entries.push({ kind: "passive", type: "slaughter", owner: killer.owner ?? playerNum, seq: 0 });
+        }
+        if (hasReturn(target) && canUsePassiveEffects(target)) {
+          entries.push({ kind: "passive", type: "return", owner: target.owner, seq: 1 });
+        }
+        if (killer?.meta?.return_on_kill && canUsePassiveEffects(killer) && target.owner !== killer.owner) {
+          entries.push({ kind: "passive", type: "priest_return", owner: killer.owner ?? playerNum, seq: 2 });
+        }
+        if (target.category === Category.UNIT) {
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              const b = game.board.cell(r, c).building;
+              if (b && b.owner === target.owner && b.meta?.slaughter_on_ally_death) {
+                entries.push({ kind: "passive", type: "orc_butcher", owner: target.owner, seq: 3 });
+                break;
+              }
+            }
+          }
+        }
+        entries.sort((a, b) => compareEffectPriority(a, b, active));
+        const first = entries[0];
+        if (!first) return { owner: null, kind: "empty", card: null };
+        if (first.type === "slaughter" || first.type === "orc_butcher") {
+          const atk = Math.max(0, innateStat(target, "atk"));
+          const hp = Math.max(0, innateStat(target, "hp"));
+          return { owner: first.owner, kind: "meat", card: aiStubCard({
+            name: "고기", category: Category.BUILDING, building_type: BuildingType.STATUE,
+            owner: first.owner, atk, hp, max_hp: hp, defense: 0, max_defense: 0,
+            keywords: ["meat"], meta: { meat: true },
+          }) };
+        }
+        return { owner: first.owner, kind: "tree", card: aiStubCard({
+          name: "나무(씨앗)", category: Category.BUILDING, building_type: BuildingType.STATUE,
+          owner: first.owner, atk: 1, hp: 1, max_hp: 1, defense: 0, max_defense: 0, keywords: [],
+        }) };
+      }
+      function aiKillOutcomeScore(outcome, killer, playerNum, pos) {
+        if (!outcome) return 0;
+        if (outcome.owner === null) {
+          let score = 5;
+          if (hasOverkill(killer, game) && pos) score += 4 + aiCardValue(killer) * 0.8;
+          if (hasAdvance(killer) && pos) score += 2;
+          return score;
+        }
+        const value = aiCardValue(outcome.card);
+        return outcome.owner === playerNum ? 3 + value * 1.2 : -(6 + value * 1.5);
+      }
+
       // 얕은 보드 복사: 상대의 즉시 응수를 계산할 때 실제 게임 상태를 건드리지 않는다.
       function aiSimulatedBoard() {
         const grid = [];
@@ -6441,9 +6999,183 @@
           grid,
           cell(r, c) { return grid[r][c]; },
           inBounds(r, c) { return r >= 0 && r < ROWS && c >= 0 && c < COLS; },
+          find(id) {
+            for (let r = 0; r < ROWS; r++) {
+              for (let c = 0; c < COLS; c++) {
+                const cell = grid[r][c];
+                if (cell.unit?.id === id) return { r, c, slot: "unit", card: cell.unit };
+                if (cell.building?.id === id) return { r, c, slot: "building", card: cell.building };
+              }
+            }
+            return null;
+          },
           countOwn(n) { return aiEntriesOnBoard(this, n).filter((e) => !this.cell(e.r, e.c).ash).length; },
           winThreshold() { return game.board.winThreshold(); },
         };
+      }
+
+      // 상대가 녹지화로 채울 수 있는 행: 상대 관점에서 적(AI) 카드가 없는 행.
+      function aiGreeningRows(foe) {
+        const viewer = foe === 1 ? 2 : 1;
+        const p = game.players[foe - 1];
+        const cards = [...(p?.hand || []), ...Object.values(p?.decks || {}).flat()];
+        if (!cards.some((card) => card?.meta?.space_effect?.kind === "tree_row")) return [];
+        const rows = [];
+        for (let r = 0; r < ROWS; r++) {
+          if (!aiRowHasOwner(game.board, r, viewer)) rows.push(r);
+        }
+        return rows;
+      }
+
+      // 행동을 얕은 보드에 적용해 점령 변화를 측정한다. 실제 game.* 액션은 호출하지 않는다.
+      function aiApplyActionToSim(sim, action, viewer) {
+        if (!sim || !action) return sim;
+        const key = action.slot === "building" ? "building" : "unit";
+        const clone = (card) => card ? { ...card, meta: { ...(card.meta || {}) } } : null;
+        if (action.kind === "attack") {
+          const src = sim.cell(action.r, action.c);
+          const attacker = src[action.slot] || src.unit || src.building;
+          const dst = sim.cell(action.ar, action.ac);
+          const target = dst.unit?.id === action.targetId ? dst.unit
+            : (dst.building?.id === action.targetId ? dst.building : null);
+          if (!attacker || !target) return sim;
+          const res = aiAttackResult(attacker, target, viewer);
+          if (res.boost > 0) delete attacker.meta.pending_attack_boost;
+          if (!res.kill) {
+            if (res.mageAttack) {
+              target.hp = Math.max(0, (Number(target.hp) || 0) - res.dealt);
+            } else {
+              let left = res.amount;
+              const defHit = Math.min(Number(target.defense) || 0, left);
+              target.defense = Math.max(0, (Number(target.defense) || 0) - defHit);
+              left -= defHit;
+              target.hp = Math.max(0, (Number(target.hp) || 0) - left);
+            }
+          } else {
+            const outcome = aiDeathOutcome(target, attacker, { r: action.ar, c: action.ac }, viewer);
+            if (dst.unit?.id === target.id) dst.unit = null;
+            if (dst.building?.id === target.id) dst.building = null;
+            if (outcome.card && !dst.unit && !dst.building) {
+              dst[outcome.card.category === Category.BUILDING ? "building" : "unit"] = outcome.card;
+            }
+            if (!outcome.card && hasOverkill(attacker, game)) {
+              const srcKey = attacker === src.building ? "building" : "unit";
+              if (src[srcKey] && !dst.unit && !dst.building) {
+                dst[srcKey] = src[srcKey];
+                src[srcKey] = null;
+              }
+            }
+          }
+        } else if (action.kind === "move") {
+          const src = sim.cell(action.r, action.c);
+          const card = src[key] || src.unit || src.building;
+          if (!card) return sim;
+          src[key] = null;
+          sim.cell(action.mr, action.mc)[key] = card;
+        } else if (action.kind === "excavate") {
+          const src = sim.cell(action.r, action.c);
+          const attacker = src[action.slot] || src.unit || src.building;
+          if (attacker) attacker.meta.pending_attack_boost = excavateRowBonus(action.card, action.tr);
+        } else if (["place", "summonHand", "summon", "space"].includes(action.kind)) {
+          const cell = sim.cell(action.r, action.c);
+          if (action.kind === "space" && action.card?.meta?.space_effect?.kind === "tree_row") {
+            for (const [rr, cc] of Rules.spaceTargets(game, action.card, viewer)) {
+              if (rr !== action.r) continue; // 공간마법은 지정한 한 행에만 적용된다.
+              const dst = sim.cell(rr, cc);
+              if (!dst.unit && !dst.building && !dst.ash) {
+                dst.building = aiStubCard({
+                  name: "나무(씨앗)", category: Category.BUILDING, building_type: BuildingType.STATUE,
+                  owner: viewer, atk: 1, hp: 1, max_hp: 1, defense: 0, meta: {},
+                });
+              }
+            }
+          } else {
+            const card = clone(action.card);
+            if (card) { card.id = --_aiStubId; card.owner = viewer; }
+            if (!cell.unit && !cell.building && card) {
+              cell[card.category === Category.BUILDING ? "building" : "unit"] = card;
+            }
+            const boardsByPlace = action.kind === "place" && cell.building && card?.category === Category.UNIT &&
+              cell.building.building_type === BuildingType.MOBILE_FORTRESS && !cell.building.boarded_unit_id;
+            const boardsBySummon = action.kind === "summon" && action.card?.meta?.summon_on === "unboarded_mobile_fortress";
+            if ((boardsByPlace || boardsBySummon) && cell.building) {
+              if (card && !cell.unit) cell.unit = card;
+              cell.building.boarded_unit_id = card?.id ?? -1;
+              cell.building.basic_actions = Math.max(1, Number(cell.building.basic_actions) || 0) + 1;
+              if (boardingEffectSpecs(cell.building).some((s) => s.id === "extra_action")) {
+                cell.building.extra_actions = (Number(cell.building.extra_actions) || 0) + 1;
+              }
+              syncActionChances(cell.building);
+            }
+          }
+        } else if (action.kind === "magic") {
+          if (action.r !== undefined && action.c !== undefined) {
+            const tcell = sim.cell(action.r, action.c);
+            const target = tcell.unit?.id === action.targetId ? tcell.unit
+              : (tcell.building?.id === action.targetId ? tcell.building : null);
+            if (target) {
+              const spell = action.card.meta?.spell;
+              const v = Number(action.card.meta?.spell_value) || 0;
+              if (["damage_hp", "destroy_unit", "destroy_building", "slaughter_grant"].includes(spell)) {
+                target.hp = Math.max(0, (Number(target.hp) || 0) - Math.max(1, v));
+              }
+              if (["heal_hp", "heal_area"].includes(spell)) {
+                target.hp = Math.min(Number(target.max_hp) || Number(target.hp), Number(target.hp) + v);
+              }
+              if (spell === "buff_atk") target.atk = Number(target.atk) + v;
+              if (spell === "race_buff" && action.card.meta?.stat === "defense") target.defense = Number(target.defense) + v;
+            }
+          }
+        }
+        return sim;
+      }
+
+      // 점령 관점 보정: 칸 수 변화, 즉시 점령승, 상대의 다음 점령승 저지, 녹지화 행 차단.
+      function aiOccupationBonus(action, viewer) {
+        if (!AI_PATCH.cardEffectEvaluation || !action) return 0;
+        const before = aiOccupationSnapshot(game.board, viewer);
+        const sim = aiSimulatedBoard();
+        aiApplyActionToSim(sim, action, viewer);
+        const after = aiOccupationSnapshot(sim, viewer);
+        const myGain = Math.max(0, after.mine - before.mine);
+        const foeLoss = Math.max(0, before.enemy - after.enemy);
+        let score = (myGain + foeLoss) * 5;
+        if (after.mine >= after.need && before.mine < before.need) score += 1000;
+        if (foeLoss > 0 && before.enemy >= before.need - 1) score += 60 * foeLoss;
+        if (after.mine >= after.need - 1 && after.mine < after.need) score += 3;
+        const foe = viewer === 1 ? 2 : 1;
+        for (const r of aiGreeningRows(foe)) {
+          if (aiRowHasOwner(game.board, r, viewer) || !aiRowHasOwner(sim, r, viewer)) continue;
+          let empty = 0;
+          for (let c = 0; c < COLS; c++) {
+            const cell = game.board.cell(r, c);
+            if (!cell.unit && !cell.building && !cell.ash) empty++;
+          }
+          score += 8 + empty * 2;
+        }
+        return score;
+      }
+
+      // 탑승 자체의 고정 점수 대신, 탑승 후 실제로 할 수 있는 일을 평가한다.
+      function aiBoardingValue(fortress, r, c, playerNum, crew = null) {
+        if (!fortress || fortress.owner !== playerNum) return 0;
+        const sim = aiSimulatedBoard();
+        const b = sim.cell(r, c)?.building;
+        if (!b) return 0;
+        b.boarded_unit_id = --_aiStubId;
+        b.basic_actions = Math.max(1, Number(b.basic_actions) || 0) + 1;
+        if (boardingEffectSpecs(b).some((s) => s.id === "extra_action")) {
+          b.extra_actions = (Number(b.extra_actions) || 0) + 1;
+        }
+        syncActionChances(b);
+        const moves = Rules.moveTargets(sim, r, c, playerNum, "building");
+        const attacks = Rules.attackTargets(sim, r, c, playerNum);
+        const before = aiDistanceToGoal(r, playerNum);
+        const after = moves.length ? Math.min(...moves.map(([mr]) => aiDistanceToGoal(mr, playerNum))) : before;
+        const control = activeEffectSpecs(b).some((s) => s.id === "control" && canPayActiveCost(b, s.cost)) ||
+          Boolean(crew && activeEffectSpecs(crew).some((s) => s.id === "control" && canPayActiveCost(crew, s.cost)));
+        return (before - after) * 2.5 + Math.min(2, moves.length) + attacks.length * 2.5 +
+          (control ? 2 : 0) + (Number(b.attack_chances) > 0 ? 1 : 0);
       }
 
       function aiBoardScore(board, viewer) {
@@ -6458,10 +7190,13 @@
               const sign = card.owner === viewer ? 1 : -1;
               const progress = 3 - Math.abs(r - Rules.frontRow(foe));
               const boost = Math.max(0, Number(card.meta?.pending_attack_boost || 0));
-              score += sign * ((aiCardValue(card) + boost * 1.4) * 3 + 4 + progress * 0.8);
+              score += sign * ((aiCardValue(card, board) + boost * 1.4) * 3 + 4 + progress * 0.8);
             }
           }
         }
+        const occ = aiOccupationSnapshot(board, viewer);
+        score += (occ.mine - occ.enemy) * 4;
+        if (occ.mine >= occ.need) score += 100;
         return score;
       }
       function aiChooseDraw(p) {
@@ -6483,21 +7218,37 @@
         }
         return order.find((cat) => available.includes(cat)) || available[0];
       }
-      function aiAttackScore(attacker, target, sr, sc, board, playerNum) {
-        const dmg = Math.max(0, Number(attacker.atk) || 0);
-        const def = Math.max(0, Number(target.defense) || 0);
-        const hp = Math.max(0, Number(target.hp) || 0);
-        const dealt = Math.min(dmg, def + hp);
-        const kill = dmg >= def + hp;
-        let score = dealt * 2.2 + (kill ? aiCardValue(target) * 6 + 6 : 0);
-        if (AI_PATCH.fortressThreatValue && !kill && def + hp > 0) {
-          score += aiCardValue(target) * (dealt / (def + hp)) * 0.35;
+      function aiAttackScore(attacker, target, sr, sc, board, playerNum, tr, tc) {
+        if (!AI_PATCH.cardEffectEvaluation) {
+          const dmg = Math.max(0, Number(attacker.atk) || 0);
+          const def = Math.max(0, Number(target.defense) || 0);
+          const hp = Math.max(0, Number(target.hp) || 0);
+          const dealt = Math.min(dmg, def + hp);
+          const kill = dmg >= def + hp;
+          return dealt * 2.2 + (kill ? aiCardValue(target) * 6 + 6 : 0);
+        }
+        const res = aiAttackResult(attacker, target, playerNum);
+        let score = res.dealt * 2.2 + (res.kill ? aiCardValue(target) * 6 + 6 : 0);
+        if (res.demo > 0) score += res.demo * 0.8;
+        if (res.boost > 0) score += res.boost * 0.8;
+        if (!res.kill && res.total > 0) {
+          score += aiCardValue(target) * (res.dealt / res.total) * 0.35;
         }
         if (target.category === Category.BUILDING) score *= 0.9;
-        if (AI_PATCH.fortressFocus && isBoardedFortress(target) && target.owner !== playerNum) score += 12;
-        if (killExtraActionValue(attacker) > 0 && kill) score += 5;
-        if (attacker.meta?.slaughter && kill) score += 3;
-        if (!kill) {
+        if (isBoardedFortress(target) && target.owner !== playerNum) {
+          const threat = aiFortressThreat(target, board);
+          // 아직 전선에 위협이 없는 탑승 요새는 굳이 먼저 두드리지 않는다.
+          if (AI_PATCH.fortressFocus && threat > 0) score += threat * 1.5;
+          else if (AI_PATCH.fortressFocus) score -= 5;
+        }
+        if (res.kill) {
+          const pos = tr !== undefined && tc !== undefined ? { r: tr, c: tc } : (board?.find?.(target.id) || null);
+          const outcome = aiDeathOutcome(target, attacker, pos, playerNum);
+          score += aiKillOutcomeScore(outcome, attacker, playerNum, pos);
+          if (outcome.kind === "meat" && outcome.owner === playerNum && hasKeyword(attacker, "slaughter")) score += 3;
+        }
+        if (killExtraActionValue(attacker) > 0 && res.kill) score += 5;
+        if (!res.kill) {
           const counter = Math.max(0, (Number(target.atk) || 0) - (Number(attacker.defense) || 0));
           score -= counter * 1.1;
         }
@@ -6517,9 +7268,8 @@
           ["housing", "boarding", "special"].includes(cell.coexist_mode) ? cell.unit : null;
         if (attacker.meta?.snipe) candidates = candidates.filter((x) => Rules.canSnipeTarget(attacker, x));
         else candidates = candidates.filter((x) => x !== protectedUnit && Rules.isAttackTargetable(attacker, x));
-        candidates.sort((a, b) =>
-          aiAttackScore(attacker, b, pos?.r ?? r, pos?.c ?? c, game.board, playerNum) -
-          aiAttackScore(attacker, a, pos?.r ?? r, pos?.c ?? c, game.board, playerNum));
+        const score = (x) => aiAttackScore(attacker, x, pos?.r ?? r, pos?.c ?? c, game.board, playerNum, r, c);
+        candidates.sort((a, b) => score(b) - score(a));
         return candidates[0] || null;
       }
 
@@ -6625,9 +7375,10 @@
                 score: 5 + turns * count + noise() });
             } else if (card.meta?.magic_type === "summon") {
               for (const [r, c] of game.summonTargets(card)) {
+                const boarding = card.meta?.summon_on === "unboarded_mobile_fortress"
+                  ? aiBoardingValue(game.board.cell(r, c).building, r, c, p.number) : 0;
                 push({ kind: "summon", idx, r, c, card,
-                  score: aiSummonScore(card.meta.summon_as, r, c, p.number) +
-                    (card.meta?.summon_on === "unboarded_mobile_fortress" ? 8 : 0) + noise() });
+                  score: aiSummonScore(card.meta.summon_as, r, c, p.number) + boarding + noise() });
               }
             } else if (card.meta?.space_target === true) {
               for (const [r, c] of Rules.spaceTargets(game, card, p.number)) {
@@ -6662,7 +7413,12 @@
           for (let c = 0; c < COLS; c++) {
             const [ok] = Rules.canPlace(game.board, card, front, c, p.number, false);
             if (!ok) continue;
-            let score = 8 + aiCardValue(card) * 2 + (card.category === Category.UNIT ? 2 : 0);
+            const dst = game.board.cell(front, c);
+            const boarding = card.category === Category.UNIT && dst.building &&
+              dst.building.owner === p.number && !isBoardedFortress(dst.building) &&
+              dst.building.building_type === BuildingType.MOBILE_FORTRESS
+              ? aiBoardingValue(dst.building, front, c, p.number, card) : 0;
+            let score = 8 + aiCardValue(card) * 2 + (card.category === Category.UNIT ? 2 : 0) + boarding;
             if (AI.difficulty === "easy") score = Math.random() * 12;
             push({ kind: "place", idx, r: front, c, card, score });
           }
@@ -6678,7 +7434,7 @@
               const target = aiChooseAttackTarget(card, ar, ac, p.number);
               if (!target) continue;
               push({ kind: "attack", r, c, slot, ar, ac, targetId: target.id, card,
-                score: aiAttackScore(card, target, r, c, game.board, p.number) + noise() });
+                score: aiAttackScore(card, target, r, c, game.board, p.number, ar, ac) + noise() });
             }
           }
           for (const [mr, mc] of Rules.moveTargets(game.board, r, c, p.number, slot)) {
@@ -6737,6 +7493,25 @@
                   push({ kind: "grab", r, c, grabberId: card.id, enemyId: t.id, tr: dr, tc: dc, card,
                     score: 6 + aiCardValue(victim) * 1.5 + (3 - Math.abs(dr - ownFront)) + noise() });
                 }
+              }
+            } else if (spec.id === "hook_execution") {
+              for (const t of game.hookExecutionTargets(r, c)) {
+                const victim = game.board.find(t.id)?.card;
+                push({ kind: "hook_execution", r, c, targetId: t.id, card,
+                  score: 14 + aiCardValue(victim) * 1.8 + noise() });
+              }
+            } else if (spec.id === "rampage_fortress") {
+              for (const t of game.rampageFortressTargets(r, c)) {
+                const fortress = game.board.find(t.id)?.card;
+                const rider = game.board.find(t.unitId)?.card;
+                push({ kind: "rampage_fortress", r, c, targetId: t.id, card,
+                  score: 20 + (aiCardValue(fortress) + aiCardValue(rider)) * 0.8 + noise() });
+              }
+            } else if (spec.id === "hardwood_ent_summon") {
+              const count = game.hardwoodEntTargets(r, c).length;
+              if (count > 0) {
+                push({ kind: "hardwood_ent_summon", r, c, slot, card,
+                  score: 12 + count * 4 + noise() });
               }
             } else if (spec.id === "corpse_feast") {
               for (const meat of game.corpseFeastTargets(card.id)) {
@@ -6807,80 +7582,32 @@
       }
 
       // 상 난이도: 행동 적용 후 보드 평가 + 상대의 즉시 최고 응수를 페널티로 반영한다.
-      function aiEvaluateHard(action) {
+      function aiEvaluateHard(action, viewer = AI.player) {
+        const foe = viewer === 1 ? 2 : 1;
         const sim = aiSimulatedBoard();
-        const foe = AI.player === 1 ? 2 : 1;
-        if (action.kind === "attack") {
-          const srcCell = sim.cell(action.r, action.c);
-          const attacker = srcCell.unit || srcCell.building;
-          const tcell = sim.cell(action.ar, action.ac);
-          const target = tcell.unit?.id === action.targetId ? tcell.unit : tcell.building;
-          if (attacker && target) {
-            const dmg = Math.max(0, Number(attacker.atk) || 0);
-            if (dmg >= (Number(target.defense) || 0) + (Number(target.hp) || 0)) {
-              if (tcell.unit?.id === target.id) tcell.unit = null;
-              else tcell.building = null;
-            } else {
-              target.hp = Math.max(0, (Number(target.hp) || 0) - Math.max(0, dmg - (Number(target.defense) || 0)));
-              target.defense = Math.max(0, (Number(target.defense) || 0) - dmg);
-            }
-          }
-        } else if (action.kind === "move") {
-          const key = action.slot === "building" ? "building" : "unit";
-          sim.cell(action.r, action.c)[key] = null;
-          sim.cell(action.mr, action.mc)[key] = action.card;
-        } else if (action.kind === "excavate") {
-          const srcCell = sim.cell(action.r, action.c);
-          const attacker = srcCell[action.slot] || srcCell.unit || srcCell.building;
-          if (attacker) {
-            const bonus = excavateRowBonus(action.card, action.tr);
-            attacker.meta.pending_attack_boost = bonus;
-          }
-        } else if (["place", "summonHand", "summon", "space"].includes(action.kind)) {
-          const cell = sim.cell(action.r, action.c);
-          if (!cell.unit && !cell.building) {
-            cell[action.card.category === Category.BUILDING ? "building" : "unit"] = { ...action.card };
-          }
-        } else if (action.kind === "magic") {
-          if (action.r !== undefined && action.c !== undefined) {
-            const tcell = sim.cell(action.r, action.c);
-            const target = tcell.unit?.id === action.targetId ? tcell.unit
-              : (tcell.building?.id === action.targetId ? tcell.building : null);
-            if (target) {
-              const spell = action.card.meta?.spell;
-              const v = Number(action.card.meta?.spell_value) || 0;
-              if (["damage_hp", "destroy_unit", "destroy_building", "slaughter_grant"].includes(spell)) {
-                target.hp = Math.max(0, (Number(target.hp) || 0) - Math.max(1, v));
-              }
-              if (["heal_hp", "heal_area"].includes(spell)) {
-                target.hp = Math.min(Number(target.max_hp) || Number(target.hp), Number(target.hp) + v);
-              }
-              if (spell === "buff_atk") target.atk = Number(target.atk) + v;
-              if (spell === "race_buff" && action.card.meta?.stat === "defense") target.defense = Number(target.defense) + v;
-            }
-          }
-        }
-        const after = aiBoardScore(sim, AI.player);
+        aiApplyActionToSim(sim, action, viewer);
+        const after = aiBoardScore(sim, viewer);
         let reply = 0;
         for (const entry of aiEntriesOnBoard(sim, foe)) {
           for (const [r, c] of Rules.attackTargets(sim, entry.r, entry.c, foe)) {
             const tcell = sim.cell(r, c);
-            const victim = [tcell.unit, tcell.building]
-              .find((x) => x && x.owner === AI.player);
+            const victim = [tcell.unit, tcell.building].find((x) => x && x.owner === viewer);
             if (!victim) continue;
-            const dmg = Math.max(0, (Number(entry.card.atk) || 0) - (Number(victim.defense) || 0));
-            const kill = dmg >= (Number(victim.hp) || 0);
-            reply = Math.max(reply, dmg * 1.2 + (kill ? aiCardValue(victim) * 3 : 0));
+            const res = aiAttackResult(entry.card, victim, foe);
+            reply = Math.max(reply, res.dealt * 1.2 + (res.kill ? aiCardValue(victim, sim) * 3 : 0));
           }
         }
-        return action.score * 0.35 + after * 0.8 - reply * 0.9;
+        const base = action.score + (action.occupationScore ?? aiOccupationBonus(action, viewer));
+        return base * 0.35 + after * 0.8 - reply * 0.9;
       }
       function aiChooseAction() {
         let actions = aiCollectActions();
         if (!actions.length) return null;
         if (AI.difficulty === "easy") return aiRandom(actions);
+        const viewer = game.currentPlayer()?.number || AI.player;
+        actions = actions.map((a) => Object.assign(a, { occupationScore: aiOccupationBonus(a, viewer) }));
         if (AI.difficulty === "hard") {
-          actions = actions.map((a) => Object.assign(a, { finalScore: aiEvaluateHard(a) }));
+          actions = actions.map((a) => Object.assign(a, { finalScore: aiEvaluateHard(a, viewer) }));
           actions.sort((a, b) => b.finalScore - a.finalScore);
           const top = actions.slice(0, Math.min(3, actions.length));
           let roll = Math.random() * top.reduce((sum, a) => sum + Math.max(0, a.finalScore) + 1, 0);
@@ -6890,7 +7617,7 @@
           }
           return top[0];
         }
-        actions.sort((a, b) => b.score - a.score);
+        actions.sort((a, b) => (b.score + b.occupationScore) - (a.score + a.occupationScore));
         return actions[0];
       }
 
@@ -6911,6 +7638,9 @@
             case "spin": res = game.spin(a.r, a.c, a.slot); break;
             case "excavate": res = game.activeExcavate(a.r, a.c, a.tr, a.tc); break;
             case "grab": res = game.grab(a.grabberId, a.enemyId, a.tr, a.tc); break;
+            case "hook_execution": res = game.activeHookExecution(a.r, a.c, a.targetId); break;
+            case "rampage_fortress": res = game.activeRampageFortress(a.r, a.c, a.targetId); break;
+            case "hardwood_ent_summon": res = game.activeHardwoodEntSummon(a.r, a.c); break;
             case "promote": res = game.promoteUnit(a.card); break;
             case "corpse_feast": res = game.activeCorpseFeast(a.card.id, a.meatId); break;
             case "reconstruct": res = game.reconstructFromGraveyard(a.card.id, a.blueprintId); break;
@@ -7075,7 +7805,13 @@
         if (card.meta?.slaughter_on_ally_death) lines.push("오크 푸줏간: 적에게 죽은 아군 유닛을 아군 소유 고기로 도살");
         if (hasEffectiveSafetyFirst(card)) lines.push("안전제일: 유닛 공격 대상 지정 불가 (비지정 피해는 가능)");
         if (demolitionValue(card) > 0) lines.push(`철거 +${demolitionValue(card)}: 건물에 추가 피해`);
-        if (hasKeyword(card, "rampage") || hasKeyword(card, "폭주")) lines.push("폭주: 아군 안전제일 제거, 철거 피해를 유닛에게도 적용");
+        if (isHardwoodCard(card)) lines.push(`고목: 원본 ${card.meta?.hardwood_from || "-"}의 현재 능력치 유지, 고유효과 없음`);
+        if (card.meta?.hook_execution) lines.push("갈고리 처형: 같은 행/열, 경로 무장애, 공격력으로 처치 가능하면 소모 없이 여러 번");
+        if (card.meta?.rampage_fortress) lines.push(`폭주 요새 합체: 게임당 1회${game?.rampage_fortress_used?.[card.owner] ? " (사용됨)" : ""}`);
+        if (card.meta?.hardwood_aura) lines.push("고목화: 모든 아군 유닛/건물을 고유효과 없는 고목으로 변환");
+        if (card.meta?.hero_aura?.max_hp) lines.push(`영웅 오라: 아군 유닛/건물 최대 HP+${card.meta.hero_aura.max_hp} (회복 없음)`);
+        if (card.meta?.hero_aura?.lifesteal) lines.push("영웅 오라: 아군 유닛이 적에게 준 피해만큼 HP 회복");
+        if (card.meta?.hero_aura?.building_kill_extra_action) lines.push(`영웅 오라: 아군 건물 처치 시 추가 행동력+${card.meta.hero_aura.building_kill_extra_action}`);
         if (hasAdvance(card)) lines.push("전진: 같은 열에서 플레이어 기준 앞 방향 1칸만 이동");
         if (hasSiege(card)) lines.push("공성: 건물만 공격 가능");
         if (hasOverkill(card)) lines.push("압살: 적 처치 후 그 자리가 비어 있으면 그 칸으로 이동");
@@ -7844,6 +8580,47 @@
           renderAll();
           return;
         }
+        if ((mode === "active_hook_execution" || mode === "active_rampage_fortress") && game.view.selectedPos) {
+          const pos = game.view.selectedPos;
+          if (!game.view.redCells.has(key)) {
+            game.log("유효한 대상을 선택하세요.");
+            return;
+          }
+          const ids = game.view.targetMap.get(key) || [];
+          if (!ids.length) { game.log("유효한 대상이 없습니다."); return; }
+          let targetId = ids[0];
+          if (ids.length > 1) {
+            const cell = game.board.cell(r, c);
+            const opts = [cell.unit, cell.building]
+              .filter((t) => t && ids.includes(t.id))
+              .map((t) => ({ id: t.id, label: `${t.name} (ATK ${t.atk}/HP ${t.hp}/${t.max_hp})` }));
+            targetId = await askTargetModal("대상 선택", "대상을 선택하세요.", opts);
+            if (targetId === null) return;
+          }
+          const [ok, msg] = mode === "active_hook_execution"
+            ? game.activeHookExecution(pos[0], pos[1], targetId)
+            : game.activeRampageFortress(pos[0], pos[1], targetId);
+          game.log(msg);
+          if (ok) {
+            game.checkWin();
+            if (mode === "active_rampage_fortress") {
+              game.clearView();
+            } else {
+              game.view.redCells.clear();
+              game.view.targetMap.clear();
+              const remain = game.hookExecutionTargets(pos[0], pos[1]);
+              for (const t of remain) {
+                const k = `${t.r},${t.c}`;
+                game.view.redCells.add(k);
+                if (!game.view.targetMap.has(k)) game.view.targetMap.set(k, []);
+                game.view.targetMap.get(k).push(t.id);
+              }
+              if (remain.length === 0) game.clearView();
+            }
+          }
+          renderAll();
+          return;
+        }
         if ((mode === "move" || mode === "attack") && game.view.selectedPos) {
           const actor = game.board.cell(game.view.selectedPos[0], game.view.selectedPos[1])[game.view.selectedSlot];
           if (mode === "attack" && game.view.redCells.has(key)) { await doAttackFromSelected(r, c); return; }
@@ -8128,6 +8905,42 @@
             if (!dst.unit && !dst.building && !dst.ash) game.view.greenCells.add(`${rr},${cc}`);
           }
           game.log(`${spec.label}: 굴착할 빈칸을 선택하세요.`);
+          renderAll();
+          return;
+        }
+        if (spec.mode === "active_hook_execution") {
+          game.view.actionMode = spec.mode;
+          game.view.greenCells.clear();
+          game.view.redCells.clear();
+          game.view.targetMap.clear();
+          for (const t of game.hookExecutionTargets(pos[0], pos[1])) {
+            const key = `${t.r},${t.c}`;
+            game.view.redCells.add(key);
+            if (!game.view.targetMap.has(key)) game.view.targetMap.set(key, []);
+            game.view.targetMap.get(key).push(t.id);
+          }
+          game.log(`${spec.label}: 조건을 만족하는 적을 선택하세요. (소모 없이 여러 번 가능)`);
+          renderAll();
+          return;
+        }
+        if (spec.mode === "active_rampage_fortress") {
+          game.view.actionMode = spec.mode;
+          game.view.greenCells.clear();
+          game.view.redCells.clear();
+          game.view.targetMap.clear();
+          for (const t of game.rampageFortressTargets(pos[0], pos[1])) {
+            const key = `${t.r},${t.c}`;
+            game.view.redCells.add(key);
+            game.view.targetMap.set(key, [t.id]);
+          }
+          game.log(`${spec.label}: 탑승 상태의 아군 기동요새를 선택하세요. (게임당 1회)`);
+          renderAll();
+          return;
+        }
+        if (spec.mode === "active_hardwood_ent") {
+          const [ok, msg] = game.activeHardwoodEntSummon(pos[0], pos[1]);
+          game.log(msg);
+          if (ok) { game.clearView(); game.checkWin(); }
           renderAll();
           return;
         }

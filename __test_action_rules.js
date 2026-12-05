@@ -91,10 +91,13 @@ for (const name of ['오크 기사', '인간 기사']) {
 
 const hero = HERO_BY_RACE.pilot_dwarf;
 assert.strictEqual(hero.behavior, BehaviorType.RIDER, '폭주 전차는 기병 규칙이어야 합니다.');
-assert.strictEqual(hero.meta.kill_extra_action, 1, '폭주 전차는 처치 시 추가행동력+1을 가져야 합니다.');
-assert.strictEqual(hero.meta.boarding_behavior_override.to, BehaviorType.RIDER, '탑승 규칙은 기병이어야 합니다.');
-assert.strictEqual(hero.meta.boarding_behavior_override.kill_extra_action, 1, '탑승 시 처치 보상이 전달되어야 합니다.');
-assert.strictEqual(killExtraActionValue(hero), 1);
+assert.strictEqual(hero.meta.kill_extra_action, undefined, '폭주 전차自身의 처치 보상은 제거되어야 합니다.');
+assert.strictEqual(hero.meta.hero_aura.building_kill_extra_action, 1, '아군 건물 처치 시 추가행동력+1 오라를 가져야 합니다.');
+assert.strictEqual(hero.meta.boarding_behavior_override, undefined, '이전 탑승 보상 규칙은 제거되어야 합니다.');
+assert.strictEqual(killExtraActionValue(hero), 0);
+for (const template of Object.values(HERO_BY_RACE)) {
+  assert.strictEqual(template.meta.no_coexist, true, `${template.name}는 공존 불가여야 합니다.`);
+}
 
 const warrior = JSON.parse(JSON.stringify(CARD_POOL.orc.unit.find((c) => c.name === '오크 기병')));
 warrior.owner = 1;
