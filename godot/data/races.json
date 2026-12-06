@@ -1,0 +1,73 @@
+{
+  "races": [
+    {
+      "id": "slaughter_orc",
+      "label": "도살자 오크",
+      "hero_card_id": "orc_hook_butcher",
+      "theme": {
+        "border": [0.76, 0.24, 0.18],
+        "inner": [0.18, 0.12, 0.11],
+        "ribbon": [0.46, 0.14, 0.12],
+        "art_bg": [0.28, 0.11, 0.10],
+        "tag": "ORC"
+      },
+      "default_deck": [
+        { "card_id": "orc_double_blade", "count": 2 },
+        { "card_id": "orc_wolf_hunter", "count": 2 },
+        { "card_id": "orc_hook_thrower", "count": 2 },
+        { "card_id": "orc_wolf_butcher", "count": 2 },
+        { "card_id": "orc_pig_butcher", "count": 2 },
+        { "card_id": "orc_orc_butcher", "count": 2 },
+        { "card_id": "orc_gutting", "count": 2 },
+        { "card_id": "orc_bone_and_flesh", "count": 2 },
+        { "card_id": "orc_trap", "count": 2 }
+      ]
+    },
+    {
+      "id": "treelord_elf",
+      "label": "트리로드 엘프",
+      "hero_card_id": "elf_entlord",
+      "theme": {
+        "border": [0.32, 0.72, 0.38],
+        "inner": [0.12, 0.18, 0.14],
+        "ribbon": [0.16, 0.42, 0.24],
+        "art_bg": [0.12, 0.26, 0.17],
+        "tag": "ELF"
+      },
+      "default_deck": [
+        { "card_id": "elf_forest_priest", "count": 2 },
+        { "card_id": "elf_sun_priest", "count": 2 },
+        { "card_id": "elf_wind_priest", "count": 2 },
+        { "card_id": "elf_sun_temple", "count": 2 },
+        { "card_id": "elf_forest_temple", "count": 2 },
+        { "card_id": "elf_wind_temple", "count": 2 },
+        { "card_id": "elf_greening", "count": 2 },
+        { "card_id": "elf_overgrowth", "count": 2 },
+        { "card_id": "elf_tree_sacrifice", "count": 2 }
+      ]
+    },
+    {
+      "id": "pilot_dwarf",
+      "label": "조종사 드워프",
+      "hero_card_id": "dwarf_rampage_tank",
+      "theme": {
+        "border": [0.84, 0.62, 0.22],
+        "inner": [0.18, 0.16, 0.13],
+        "ribbon": [0.48, 0.34, 0.12],
+        "art_bg": [0.26, 0.20, 0.12],
+        "tag": "DWF"
+      },
+      "default_deck": [
+        { "card_id": "dwarf_chief_pilot", "count": 2 },
+        { "card_id": "dwarf_chief_mechanic", "count": 2 },
+        { "card_id": "dwarf_chief_worker", "count": 2 },
+        { "card_id": "dwarf_charge_tank", "count": 2 },
+        { "card_id": "dwarf_drill_tank", "count": 2 },
+        { "card_id": "dwarf_blade_tank", "count": 2 },
+        { "card_id": "dwarf_eviction_order", "count": 2 },
+        { "card_id": "dwarf_forced_demolition", "count": 2 },
+        { "card_id": "dwarf_just_sit", "count": 2 }
+      ]
+    }
+  ]
+}

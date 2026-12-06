@@ -11,8 +11,8 @@ config_version=5
 [application]
 
 config/name="Card Chess"
-config/description="4x4 전략 카드 체스 (하스스톤풍 그래픽 프로토타입 - 1~2단계)"
-run/main_scene="res://scenes/BattleScene.tscn"
+config/description="4x4 전략 카드 체스 (하스스톤풍 Godot 4 본편)"
+run/main_scene="res://scenes/MainMenu.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 
 [display]

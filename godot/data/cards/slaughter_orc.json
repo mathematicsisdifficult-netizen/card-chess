@@ -1,0 +1,163 @@
+{
+  "race": "slaughter_orc",
+  "cards": [
+    {
+      "card_id": "orc_double_blade",
+      "name": "double blade",
+      "category": "unit",
+      "atk": 3,
+      "hp": 3,
+      "defense": 0,
+      "behavior": "warrior",
+      "building_type": "",
+      "effect_text": "전사 · 도살",
+      "meta": { "slaughter": true },
+      "art_path": "res://assets/cards/orc_warrior.png",
+      "collectible": true
+    },
+    {
+      "card_id": "orc_wolf_hunter",
+      "name": "wolf hunter",
+      "category": "unit",
+      "atk": 2,
+      "hp": 2,
+      "defense": 0,
+      "behavior": "rider",
+      "building_type": "",
+      "effect_text": "기병 · 선이동 · 도살",
+      "meta": { "slaughter": true },
+      "art_path": "res://assets/cards/orc_rider.png",
+      "collectible": true
+    },
+    {
+      "card_id": "orc_hook_thrower",
+      "name": "갈고리 투척자",
+      "category": "unit",
+      "atk": 2,
+      "hp": 1,
+      "defense": 0,
+      "behavior": "archer",
+      "building_type": "",
+      "effect_text": "궁수 · 택1 · 도살",
+      "meta": { "slaughter": true },
+      "art_path": "res://assets/cards/orc_archer.png",
+      "collectible": true
+    },
+    {
+      "card_id": "orc_wolf_butcher",
+      "name": "늑대 푸줏간",
+      "category": "building",
+      "atk": 0,
+      "hp": 3,
+      "defense": 0,
+      "behavior": "",
+      "building_type": "statue",
+      "effect_text": "석상 · 액티브:해체(ATK)",
+      "meta": { "butcher_dismantle": { "stat": "atk", "label": "해체(ATK)" } },
+      "art_path": "res://assets/cards/orc_fortress.png",
+      "collectible": true
+    },
+    {
+      "card_id": "orc_pig_butcher",
+      "name": "돼지 푸줏간",
+      "category": "building",
+      "atk": 0,
+      "hp": 3,
+      "defense": 0,
+      "behavior": "",
+      "building_type": "statue",
+      "effect_text": "석상 · 액티브:해체(최대HP)",
+      "meta": { "butcher_dismantle": { "stat": "max_hp", "label": "해체(최대HP)" } },
+      "art_path": "res://assets/cards/orc_fortress.png",
+      "collectible": true
+    },
+    {
+      "card_id": "orc_orc_butcher",
+      "name": "오크 푸줏간",
+      "category": "building",
+      "atk": 0,
+      "hp": 3,
+      "defense": 0,
+      "behavior": "",
+      "building_type": "statue",
+      "effect_text": "석상 · 아군사망→고기",
+      "meta": { "slaughter_on_ally_death": true },
+      "art_path": "res://assets/cards/orc_fortress.png",
+      "collectible": true
+    },
+    {
+      "card_id": "orc_gutting",
+      "name": "내장 손질",
+      "category": "magic",
+      "atk": 0,
+      "hp": 0,
+      "defense": 0,
+      "behavior": "",
+      "building_type": "",
+      "effect_text": "부상 적 유닛 파괴",
+      "meta": { "magic_type": "normal", "spell_kind": "destroy_damaged_unit" },
+      "art_path": "res://assets/cards/orc_fire_strike.png",
+      "collectible": true
+    },
+    {
+      "card_id": "orc_bone_and_flesh",
+      "name": "뼈와 살",
+      "category": "magic",
+      "atk": 0,
+      "hp": 0,
+      "defense": 0,
+      "behavior": "",
+      "building_type": "",
+      "effect_text": "부상 적 파괴→아군ATK",
+      "meta": { "magic_type": "normal", "spell_kind": "slaughter_grant", "two_step": true },
+      "art_path": "res://assets/cards/orc_fire_strike.png",
+      "collectible": true
+    },
+    {
+      "card_id": "orc_trap",
+      "name": "덫",
+      "category": "magic",
+      "atk": 0,
+      "hp": 0,
+      "defense": 0,
+      "behavior": "",
+      "building_type": "",
+      "effect_text": "소환 · 덫(0/1 반격처치)",
+      "meta": {
+        "magic_type": "summon",
+        "summon_as": {
+          "name": "덫",
+          "category": "building",
+          "atk": 0,
+          "hp": 1,
+          "defense": 0,
+          "building_type": "statue",
+          "effect_text": "석상 · 전투파괴시 동반처치",
+          "trap_retaliation_kill": true,
+          "art_path": "res://assets/cards/orc_mage.png"
+        }
+      },
+      "art_path": "res://assets/cards/orc_mage.png",
+      "collectible": true
+    },
+    {
+      "card_id": "orc_hook_butcher",
+      "name": "갈고리 도살자",
+      "category": "unit",
+      "atk": 3,
+      "hp": 6,
+      "defense": 0,
+      "behavior": "warrior",
+      "building_type": "",
+      "effect_text": "영웅 · 흡혈 · 갈고리처형",
+      "meta": {
+        "hero": true,
+        "hero_maxhp_aura": 2,
+        "hero_lifesteal": true,
+        "hook_execute": true
+      },
+      "art_path": "res://assets/cards/orc_golem.png",
+      "collectible": false
+    }
+  ]
+}

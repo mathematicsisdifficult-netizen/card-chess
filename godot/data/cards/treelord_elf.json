@@ -1,0 +1,160 @@
+{
+  "race": "treelord_elf",
+  "cards": [
+    {
+      "card_id": "elf_forest_priest",
+      "name": "숲의 사제",
+      "category": "unit",
+      "atk": 0,
+      "hp": 3,
+      "defense": 0,
+      "behavior": "mage",
+      "building_type": "",
+      "effect_text": "마법사 · 귀환부여",
+      "meta": {
+        "return_on_kill": true,
+        "priest_return_grant": { "range": 1, "label": "귀환 부여" }
+      },
+      "art_path": "res://assets/cards/elf_warrior.png",
+      "collectible": true
+    },
+    {
+      "card_id": "elf_sun_priest",
+      "name": "태양의 사제",
+      "category": "unit",
+      "atk": 1,
+      "hp": 3,
+      "defense": 0,
+      "behavior": "mage",
+      "building_type": "",
+      "effect_text": "마법사 · 액티브:회복+1",
+      "meta": { "priest_heal": { "value": 1, "label": "회복 +1" } },
+      "art_path": "res://assets/cards/elf_mage.png",
+      "collectible": true
+    },
+    {
+      "card_id": "elf_wind_priest",
+      "name": "바람의 사제",
+      "category": "unit",
+      "atk": 0,
+      "hp": 3,
+      "defense": 0,
+      "behavior": "mage",
+      "building_type": "",
+      "effect_text": "마법사 · 정령소환",
+      "meta": { "priest_spirit_summon": { "building": "바람 사원", "label": "바람 정령 소환" } },
+      "art_path": "res://assets/cards/elf_archer.png",
+      "collectible": true
+    },
+    {
+      "card_id": "elf_sun_temple",
+      "name": "태양 사원",
+      "category": "building",
+      "atk": 3,
+      "hp": 4,
+      "defense": 0,
+      "behavior": "",
+      "building_type": "statue",
+      "effect_text": "석상 · 수용 · 고목성장",
+      "meta": {
+        "allows_unit_coexist": true,
+        "coexist_mode": "housing",
+        "temple_growth": { "label": "고목 성장" }
+      },
+      "art_path": "res://assets/cards/elf_fortress.png",
+      "collectible": true
+    },
+    {
+      "card_id": "elf_forest_temple",
+      "name": "숲의 사원",
+      "category": "building",
+      "atk": 3,
+      "hp": 4,
+      "defense": 0,
+      "behavior": "",
+      "building_type": "statue",
+      "effect_text": "석상 · 수용 · 나무소환",
+      "meta": {
+        "allows_unit_coexist": true,
+        "coexist_mode": "housing",
+        "temple_summon": { "label": "나무 소환" }
+      },
+      "art_path": "res://assets/cards/elf_fortress.png",
+      "collectible": true
+    },
+    {
+      "card_id": "elf_wind_temple",
+      "name": "바람 사원",
+      "category": "building",
+      "atk": 3,
+      "hp": 4,
+      "defense": 0,
+      "behavior": "",
+      "building_type": "statue",
+      "effect_text": "석상 · 수용 · 추가행동력",
+      "meta": {
+        "allows_unit_coexist": true,
+        "coexist_mode": "housing",
+        "temple_extra_action": { "value": 1, "label": "추가행동력 +1" }
+      },
+      "art_path": "res://assets/cards/elf_fortress.png",
+      "collectible": true
+    },
+    {
+      "card_id": "elf_greening",
+      "name": "녹지화",
+      "category": "magic",
+      "atk": 0,
+      "hp": 0,
+      "defense": 0,
+      "behavior": "",
+      "building_type": "",
+      "effect_text": "공간소환 · 행 전체 씨앗",
+      "meta": { "magic_type": "summon", "space_effect": "tree_row" },
+      "art_path": "res://assets/cards/elf_heal_spell.png",
+      "collectible": true
+    },
+    {
+      "card_id": "elf_overgrowth",
+      "name": "과속성장",
+      "category": "magic",
+      "atk": 0,
+      "hp": 0,
+      "defense": 0,
+      "behavior": "",
+      "building_type": "",
+      "effect_text": "아군 나무 즉시 고목화",
+      "meta": { "magic_type": "normal", "spell_kind": "rapid_growth" },
+      "art_path": "res://assets/cards/elf_heal_spell.png",
+      "collectible": true
+    },
+    {
+      "card_id": "elf_tree_sacrifice",
+      "name": "나무의 희생",
+      "category": "magic",
+      "atk": 0,
+      "hp": 0,
+      "defense": 0,
+      "behavior": "",
+      "building_type": "",
+      "effect_text": "나무파괴 → 아군 스탯부여",
+      "meta": { "magic_type": "normal", "spell_kind": "tree_sacrifice", "two_step": true },
+      "art_path": "res://assets/cards/elf_rider.png",
+      "collectible": true
+    },
+    {
+      "card_id": "elf_entlord",
+      "name": "엔트로드",
+      "category": "unit",
+      "atk": 5,
+      "hp": 5,
+      "defense": 0,
+      "behavior": "warrior",
+      "building_type": "",
+      "effect_text": "영웅 · 숲의지배 · 엔트소환",
+      "meta": { "hero": true, "forest_lord": true, "ent_summon": true },
+      "art_path": "res://assets/cards/elf_golem.png",
+      "collectible": false
+    }
+  ]
+}

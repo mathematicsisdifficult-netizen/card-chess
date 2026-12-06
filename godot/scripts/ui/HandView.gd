@@ -5,6 +5,7 @@ extends Control
 ## 하단 플레이어 핸드(앞면, 인터랙티브)와 상단 상대 핸드(뒷면)를 모두 지원한다.
 
 signal card_drag_started(card_view: CardView)
+signal card_hovered(card_view: CardView, is_hovering: bool)
 
 @export var is_opponent: bool = false
 @export var max_spread_width: float = 560.0
@@ -20,6 +21,7 @@ func add_card_animated(card_data: CardData, spawn_global_pos: Vector2) -> CardVi
 	add_child(cv)
 	if not is_opponent:
 		cv.drag_started.connect(func(v: CardView) -> void: card_drag_started.emit(v))
+		cv.hovered.connect(func(v: CardView, h: bool) -> void: card_hovered.emit(v, h))
 	card_views.append(cv)
 
 	# 덱 위치에서 날아오는 드로우 연출

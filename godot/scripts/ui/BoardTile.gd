@@ -6,12 +6,18 @@ extends Panel
 
 enum Highlight { NONE, PLAY_OR_MOVE, ATTACK }
 
+signal tile_pressed(grid_pos: Vector2i)
+signal tile_hovered(grid_pos: Vector2i, is_hovering: bool)
+
 var grid_pos: Vector2i = Vector2i.ZERO
 var owner_id: int = 0
 var highlight: Highlight = Highlight.NONE
 
 var _coord_label: Label
 var _highlight_overlay: Panel
+var _range_draw: Control
+var _show_attack_range: bool = false
+var _range_is_preview_only: bool = false
 
 
 func _init() -> void:
@@ -41,7 +47,20 @@ func _ready() -> void:
 	_highlight_overlay.visible = false
 	add_child(_highlight_overlay)
 
+	_range_draw = Control.new()
+	_range_draw.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_range_draw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_range_draw.draw.connect(_draw_attack_range)
+	add_child(_range_draw)
+
 	_apply_style()
+	mouse_entered.connect(func() -> void: tile_hovered.emit(grid_pos, true))
+	mouse_exited.connect(func() -> void: tile_hovered.emit(grid_pos, false))
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		tile_pressed.emit(grid_pos)
 
 
 func set_owner_visual(p_owner: int) -> void:
@@ -57,6 +76,8 @@ func set_highlight(h: Highlight) -> void:
 		return
 	if h == Highlight.NONE:
 		_highlight_overlay.visible = false
+		if _range_draw != null:
+			_range_draw.queue_redraw()
 		return
 
 	_highlight_overlay.visible = true
@@ -67,9 +88,48 @@ func set_highlight(h: Highlight) -> void:
 		sb.bg_color = Color(0.18, 0.88, 0.42, 0.22)
 		sb.border_color = Color(0.28, 0.96, 0.50, 0.95)
 	else:
-		sb.bg_color = Color(0.95, 0.22, 0.22, 0.26)
+		sb.bg_color = Color(0.95, 0.22, 0.22, 0.30)
 		sb.border_color = Color(1.0, 0.34, 0.30, 0.98)
 	_highlight_overlay.add_theme_stylebox_override("panel", sb)
+	if _range_draw != null:
+		_range_draw.queue_redraw()
+
+
+func set_attack_range_preview(show: bool, is_preview_only: bool = false) -> void:
+	_show_attack_range = show
+	_range_is_preview_only = is_preview_only
+	if _range_draw != null:
+		_range_draw.queue_redraw()
+
+
+func _draw_attack_range() -> void:
+	if not _show_attack_range or highlight == Highlight.ATTACK:
+		return
+	var w := _range_draw.size.x
+	var h := _range_draw.size.y
+	var col := Color(1.0, 0.66, 0.24, 0.72) if _range_is_preview_only else Color(1.0, 0.36, 0.30, 0.88)
+	var m := 6.0
+	var cl := 16.0 # 코너 조준선 길이
+
+	# 이동과 겹치지 않는 순수 사거리 빈 칸에는 얇은 테두리 + 중앙 소형 십자 조준점 추가
+	if highlight == Highlight.NONE:
+		var fill := Color(col.r, col.g, col.b, 0.10 if _range_is_preview_only else 0.14)
+		_range_draw.draw_rect(Rect2(m, m, w - m * 2.0, h - m * 2.0), fill, true)
+		_range_draw.draw_rect(Rect2(m, m, w - m * 2.0, h - m * 2.0), Color(col.r, col.g, col.b, 0.55), false, 1.5)
+		var c := Vector2(w * 0.5, h * 0.5)
+		_range_draw.draw_line(c + Vector2(-7, 0), c + Vector2(7, 0), col, 2.0)
+		_range_draw.draw_line(c + Vector2(0, -7), c + Vector2(0, 7), col, 2.0)
+
+	# 4개 모서리 조준선 (초록 이동 칸과 겹쳐도 선명하게 구분!)
+	var lw := 3.0
+	_range_draw.draw_line(Vector2(m, m), Vector2(m + cl, m), col, lw)
+	_range_draw.draw_line(Vector2(m, m), Vector2(m, m + cl), col, lw)
+	_range_draw.draw_line(Vector2(w - m, m), Vector2(w - m - cl, m), col, lw)
+	_range_draw.draw_line(Vector2(w - m, m), Vector2(w - m, m + cl), col, lw)
+	_range_draw.draw_line(Vector2(m, h - m), Vector2(m + cl, h - m), col, lw)
+	_range_draw.draw_line(Vector2(m, h - m), Vector2(m, h - m - cl), col, lw)
+	_range_draw.draw_line(Vector2(w - m, h - m), Vector2(w - m - cl, h - m), col, lw)
+	_range_draw.draw_line(Vector2(w - m, h - m), Vector2(w - m, h - m - cl), col, lw)
 
 
 func _apply_style() -> void:

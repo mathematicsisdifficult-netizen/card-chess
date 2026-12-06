@@ -1,0 +1,177 @@
+{
+  "race": "pilot_dwarf",
+  "cards": [
+    {
+      "card_id": "dwarf_chief_pilot",
+      "name": "수석 조종사",
+      "category": "unit",
+      "atk": 5,
+      "hp": 5,
+      "defense": 2,
+      "behavior": "warrior",
+      "building_type": "",
+      "effect_text": "전사 · 공격불가 · 조종(행동력+1)",
+      "meta": {
+        "no_attack": true,
+        "control": { "id": "extra_action", "value": 1, "label": "조종(행동력+1)" }
+      },
+      "art_path": "res://assets/cards/dwarf_chief_pilot.png",
+      "collectible": true
+    },
+    {
+      "card_id": "dwarf_chief_mechanic",
+      "name": "수석 정비사",
+      "category": "unit",
+      "atk": 2,
+      "hp": 4,
+      "defense": 2,
+      "behavior": "warrior",
+      "building_type": "",
+      "effect_text": "전사 · 조종(회복+2)",
+      "meta": { "control": { "id": "heal", "value": 2, "label": "조종(회복+2)" } },
+      "art_path": "res://assets/cards/dwarf_chief_mechanic.png",
+      "collectible": true
+    },
+    {
+      "card_id": "dwarf_chief_worker",
+      "name": "수석 노동자",
+      "category": "unit",
+      "atk": 3,
+      "hp": 3,
+      "defense": 3,
+      "behavior": "warrior",
+      "building_type": "",
+      "effect_text": "전사 · 액티브:재건설(1회)",
+      "meta": { "reconstruct": { "uses": 1, "label": "재건설" } },
+      "art_path": "res://assets/cards/dwarf_chief_mechanic.png",
+      "collectible": true
+    },
+    {
+      "card_id": "dwarf_charge_tank",
+      "name": "돌진 전차",
+      "category": "building",
+      "atk": 4,
+      "hp": 4,
+      "defense": 4,
+      "behavior": "",
+      "building_type": "mobile_fortress",
+      "effect_text": "기동요새 · 철거+2 · 탑승:공성/전진/압살",
+      "meta": {
+        "coexist_mode": "boarding",
+        "demolition": 2,
+        "boarding_effects": ["siege", "advance_only", "overkill"]
+      },
+      "art_path": "res://assets/cards/dwarf_charge_tank.png",
+      "collectible": true
+    },
+    {
+      "card_id": "dwarf_drill_tank",
+      "name": "굴착 전차",
+      "category": "building",
+      "atk": 1,
+      "hp": 6,
+      "defense": 2,
+      "behavior": "",
+      "building_type": "mobile_fortress",
+      "effect_text": "기동요새 · 철거+2 · 탑승:공성/굴착",
+      "meta": {
+        "coexist_mode": "boarding",
+        "demolition": 2,
+        "boarding_effects": ["siege", "excavate"]
+      },
+      "art_path": "res://assets/cards/dwarf_drill_tank.png",
+      "collectible": true
+    },
+    {
+      "card_id": "dwarf_blade_tank",
+      "name": "칼날 전차",
+      "category": "building",
+      "atk": 2,
+      "hp": 4,
+      "defense": 4,
+      "behavior": "",
+      "building_type": "mobile_fortress",
+      "effect_text": "기동요새 · 철거+2 · 탑승:공성/회전",
+      "meta": {
+        "coexist_mode": "boarding",
+        "demolition": 2,
+        "boarding_effects": ["siege", "spin"]
+      },
+      "art_path": "res://assets/cards/dwarf_blade_tank.png",
+      "collectible": true
+    },
+    {
+      "card_id": "dwarf_eviction_order",
+      "name": "퇴거명령",
+      "category": "magic",
+      "atk": 0,
+      "hp": 0,
+      "defense": 0,
+      "behavior": "",
+      "building_type": "",
+      "effect_text": "지연광역 · 적 공존건물 퇴거",
+      "meta": { "magic_type": "normal", "spell_kind": "eviction_order" },
+      "art_path": "res://assets/cards/dwarf_drill_tank.png",
+      "collectible": true
+    },
+    {
+      "card_id": "dwarf_forced_demolition",
+      "name": "강제 철거",
+      "category": "magic",
+      "atk": 0,
+      "hp": 0,
+      "defense": 0,
+      "behavior": "",
+      "building_type": "",
+      "effect_text": "적 건물 파괴 (공존 강제분리)",
+      "meta": { "magic_type": "normal", "spell_kind": "destroy_building" },
+      "art_path": "res://assets/cards/dwarf_blade_tank.png",
+      "collectible": true
+    },
+    {
+      "card_id": "dwarf_just_sit",
+      "name": "just sit",
+      "category": "magic",
+      "atk": 0,
+      "hp": 0,
+      "defense": 0,
+      "behavior": "",
+      "building_type": "",
+      "effect_text": "소환 · 미탑승 기동요새에 탑승",
+      "meta": {
+        "magic_type": "summon",
+        "summon_on": "unboarded_mobile_fortress",
+        "summon_as": {
+          "name": "견습 조종사",
+          "category": "unit",
+          "atk": 2,
+          "hp": 2,
+          "defense": 2,
+          "behavior": "warrior",
+          "effect_text": "전사",
+          "art_path": "res://assets/cards/dwarf_chief_pilot.png"
+        }
+      },
+      "art_path": "res://assets/cards/dwarf_chief_pilot.png",
+      "collectible": true
+    },
+    {
+      "card_id": "dwarf_rampage_tank",
+      "name": "폭주 전차",
+      "category": "unit",
+      "atk": 4,
+      "hp": 4,
+      "defense": 2,
+      "behavior": "rider",
+      "building_type": "",
+      "effect_text": "영웅 · 기병 · 폭주요새융합",
+      "meta": {
+        "hero": true,
+        "building_kill_action_aura": 1,
+        "fortress_fuse": true
+      },
+      "art_path": "res://assets/cards/dwarf_charge_tank.png",
+      "collectible": false
+    }
+  ]
+}
