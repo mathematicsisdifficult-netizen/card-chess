@@ -2,6 +2,10 @@
 
 브라우저에서 바로 실행되는 4x4 카드 전략 게임입니다. AI 대전과 2인 로컬 대전을 지원합니다.
 
+> Godot 4 그래픽 클라이언트(카드·배경·VFX 이미지 포함)는 별도 저장소로 분리되었습니다:
+> https://github.com/mathematicsisdifficult-netizen/card-chess-godot
+
+
 ## 바로 플레이
 
 GitHub Pages: https://mathematicsisdifficult-netizen.github.io/card-chess/
