@@ -43,22 +43,16 @@ var _active_box: VBoxContainer
 var _draw_overlay: ColorRect
 var _draw_piles := {} # { CardData.Category: { "root": Control, "count_lbl": Label, "panel": PanelContainer } }
 
-# 7단계 최종 연출 모달/오버레이
-var _vs_overlay: ColorRect
-var _vs_p1_label: Label
-var _vs_p2_label: Label
-var _hero_cutin_overlay: ColorRect
-var _hero_cutin_card: CardView
-var _hero_cutin_title: Label
-var _grave_modal: ColorRect
-var _grave_p1_list: Label
-var _grave_p2_list: Label
-var _result_modal: ColorRect
-var _result_title: Label
-var _result_stats: Label
-var _warn_modal: ColorRect
-var _warn_label: Label
-var _warn_timer: SceneTreeTimer
+# 오버레이 / 모달 / 배너 전담 컨트롤러 (BattleOverlayController)
+var _overlays: Node
+
+# 대전 모드 / 로컬 2P / 튜토리얼 상태
+var _match_mode: String = "ai" # "ai" | "local_2p" | "tutorial"
+var _tutorial_stage_idx: int = 0
+var _tutorial_cleared: bool = false
+var _hand_viewer_player: int = 1
+var _waiting_hotseat_confirm: bool = false
+var _pending_hotseat_switch: bool = false
 
 # 6-1단계: 선택된 보드 기물 & 2단계 타겟 선택 상태 & 공존 뒤집기 상태
 var _selected_token_id: int = -1
@@ -72,9 +66,6 @@ var _p1_race_btns := {}
 var _p2_race_btns := {}
 var _ai_difficulty: String = "normal"
 var _ai_diff_btns := {}
-
-var _banner_panel: PanelContainer
-var _banner_label: Label
 
 # 보드 상태 매핑
 var _tiles: Array = [] # 4x4 of BoardTile
@@ -96,6 +87,8 @@ func _ready() -> void:
 	_p1_race_pick = sess.p1_race
 	_p2_race_pick = sess.p2_race
 	_ai_difficulty = sess.ai_difficulty
+	_match_mode = sess.match_mode
+	_tutorial_stage_idx = sess.tutorial_stage_idx
 	engine = GameEngine.new()
 
 	event_player = EventQueuePlayer.new()
@@ -128,17 +121,33 @@ func _on_viewport_resized() -> void:
 
 func _start_match() -> void:
 	_cancel_drag()
+	_cancel_pending_target()
 	event_player.clear()
 	_clear_visuals()
+	_tutorial_cleared = false
+	_waiting_hotseat_confirm = false
+	_pending_hotseat_switch = false
+	_hand_viewer_player = 1
 	if _preview_panel != null:
 		_preview_panel.clear_preview()
-	if _result_modal != null:
-		_result_modal.visible = false
-	if _grave_modal != null:
-		_grave_modal.visible = false
+	if _overlays != null:
+		_overlays.hide_match_modals()
 	if _draw_overlay != null:
 		_draw_overlay.visible = false
-	var events := engine.start_new_game(_p1_race_pick, _p2_race_pick)
+
+	var events: Array[GameEvent] = []
+	if _match_mode == "tutorial":
+		var ts := load("res://scripts/core/TutorialStages.gd") as GDScript
+		var st: Dictionary = ts.get_stage(_tutorial_stage_idx)
+		_p1_race_pick = str(st["p1_race"])
+		_p2_race_pick = str(st["p2_race"])
+		if _overlays != null:
+			_overlays.show_tutorial_hud(st)
+		events = ts.setup_stage(engine, _tutorial_stage_idx)
+	else:
+		if _overlays != null:
+			_overlays.hide_tutorial_hud()
+		events = engine.start_new_game(_p1_race_pick, _p2_race_pick)
 	event_player.enqueue(events)
 
 
@@ -316,9 +325,17 @@ func _build_battlefield_ui() -> void:
 	vfx_mgr = VfxManager.new()
 	add_child(vfx_mgr)
 
-	_build_turn_banner()
 	_build_race_select_modal()
-	_build_stage7_overlays()
+	var ov_script := load("res://scripts/ui/BattleOverlayController.gd") as GDScript
+	_overlays = ov_script.new()
+	add_child(_overlays)
+	_overlays.setup(self)
+	_overlays.retry_requested.connect(_start_match)
+	_overlays.change_race_requested.connect(_open_race_modal)
+	_overlays.lobby_requested.connect(_go_to_lobby)
+	_overlays.hotseat_confirmed.connect(_on_hotseat_confirmed)
+	_overlays.tutorial_retry_requested.connect(_start_match)
+	_overlays.tutorial_next_requested.connect(_on_tutorial_next_stage)
 
 
 func _build_left_hud() -> void:
@@ -647,47 +664,66 @@ func _build_draw_turn_overlay() -> void:
 		_draw_piles[cat] = {"root": slot, "count_lbl": count_lbl, "panel": top_panel}
 
 
-func _build_turn_banner() -> void:
-	_banner_panel = PanelContainer.new()
-	_banner_panel.anchor_left = 0.25
-	_banner_panel.anchor_right = 0.75
-	_banner_panel.anchor_top = 0.40
-	_banner_panel.anchor_bottom = 0.54
-	_banner_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_banner_panel.z_index = 450
-	_banner_panel.visible = false
-
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.08, 0.06, 0.06, 0.88)
-	sb.border_color = Color(0.95, 0.78, 0.36)
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(16)
-	_banner_panel.add_theme_stylebox_override("panel", sb)
-	add_child(_banner_panel)
-
-	_banner_label = Label.new()
-	_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_banner_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_banner_label.add_theme_font_size_override("font_size", 32)
-	_banner_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.65))
-	_banner_panel.add_child(_banner_label)
-
-
 ## ---------------- 드래그 앤 드롭 & 타겟팅 화살표 인터랙션 ----------------
 
+func _active_human_player() -> int:
+	if _match_mode == "local_2p":
+		return engine.current_player
+	return 1
+
+
+func _hand_view_for(p: int) -> HandView:
+	return _player_hand if p == _hand_viewer_player else _opponent_hand
+
+
+func _rebuild_hands_for_perspective(viewer_player: int) -> void:
+	_hand_viewer_player = viewer_player
+	_player_hand.clear_all()
+	_opponent_hand.clear_all()
+	var my_pos := Vector2(size.x * 0.5, size.y * 0.72)
+	var opp_pos := Vector2(size.x * 0.5, 40.0)
+	for cd in engine.hands[viewer_player]:
+		_player_hand.add_card_animated(cd, my_pos)
+	for cd in engine.hands[3 - viewer_player]:
+		_opponent_hand.add_card_animated(cd, opp_pos)
+	_player_hand.layout_cards(0.0)
+	_opponent_hand.layout_cards(0.0)
+
+
+func _on_hotseat_confirmed() -> void:
+	_waiting_hotseat_confirm = false
+	_rebuild_hands_for_perspective(engine.current_player)
+	_sync_all_board_visuals()
+	_refresh_controls_state()
+
+
+func _on_tutorial_next_stage() -> void:
+	var ts := load("res://scripts/core/TutorialStages.gd") as GDScript
+	if _tutorial_stage_idx + 1 < ts.get_stage_count():
+		_tutorial_stage_idx += 1
+		var sess := load("res://scripts/core/GameSession.gd") as GDScript
+		sess.tutorial_stage_idx = _tutorial_stage_idx
+		_start_match()
+	else:
+		_go_to_lobby()
+
+
 func _can_player_interact() -> bool:
-	return not event_player.is_playing and not engine.is_game_over and engine.current_player == 1
+	if event_player.is_playing or engine.is_game_over or _waiting_hotseat_confirm or _tutorial_cleared:
+		return false
+	return engine.current_player == _active_human_player()
 
 
 func _on_draw_pile_clicked(cat: CardData.Category) -> void:
 	if not _can_player_interact() or engine.phase != GameEngine.Phase.DRAW:
 		return
-	if engine.get_deck_count(1, cat) <= 0:
+	var ap := _active_human_player()
+	if engine.get_deck_count(ap, cat) <= 0:
 		_show_warning_notice("주의!: %s 카드 뭉치가 비어 있습니다. 다른 뭉치를 선택하세요." % CardData.CATEGORY_LABEL[cat])
 		return
 	if _draw_overlay != null:
 		_draw_overlay.visible = false
-	var events := engine.draw_card(1, cat)
+	var events := engine.draw_card(ap, cat)
 	event_player.enqueue(events)
 
 
@@ -696,16 +732,24 @@ func _on_end_turn_pressed() -> void:
 		return
 	_cancel_drag()
 	var events := engine.end_turn()
-	if not engine.is_game_over and engine.current_player == 2:
-		events.append_array(engine.run_ai_turn(2, _ai_difficulty))
+	if _match_mode == "local_2p":
+		if not engine.is_game_over:
+			_pending_hotseat_switch = true
+	elif _match_mode == "tutorial":
+		# 튜토리얼에서는 턴 종료 시 상대 AI 없이 바로 다음 턴(플레이어)으로 복귀
+		if not engine.is_game_over and engine.current_player == 2:
+			events.append_array(engine.end_turn())
+	else:
+		if not engine.is_game_over and engine.current_player == 2:
+			events.append_array(engine.run_ai_turn(2, _ai_difficulty))
 	event_player.enqueue(events)
 
 
 func _on_surrender_pressed() -> void:
-	if engine.is_game_over or event_player.is_playing:
+	if engine.is_game_over or event_player.is_playing or _waiting_hotseat_confirm:
 		return
 	_cancel_drag()
-	var events := engine.surrender(1)
+	var events := engine.surrender(_active_human_player())
 	event_player.enqueue(events)
 
 
@@ -748,10 +792,11 @@ func _on_hand_card_hovered(card_view: CardView, is_hovering: bool) -> void:
 
 
 func _on_hand_card_drag_started(card_view: CardView) -> void:
-	if event_player.is_playing or engine.is_game_over:
+	if event_player.is_playing or engine.is_game_over or _waiting_hotseat_confirm or _tutorial_cleared:
 		return
-	if engine.current_player != 1 or engine.phase != GameEngine.Phase.PLAY:
-		_show_warning_notice(engine.explain_cannot_play_card(1, card_view.card_data, -1, -1))
+	var ap := _active_human_player()
+	if engine.current_player != ap or engine.phase != GameEngine.Phase.PLAY:
+		_show_warning_notice(engine.explain_cannot_play_card(ap, card_view.card_data, -1, -1))
 		return
 	_cancel_drag()
 	_drag_mode = DragMode.HAND_CARD
@@ -759,9 +804,9 @@ func _on_hand_card_drag_started(card_view: CardView) -> void:
 	card_view.is_dragging = true
 	card_view.z_index = 250
 
-	_valid_play_cells = engine.get_valid_play_cells(1, card_view.card_data)
+	_valid_play_cells = engine.get_valid_play_cells(ap, card_view.card_data)
 	if _valid_play_cells.is_empty():
-		var reason := engine.explain_cannot_play_card(1, card_view.card_data, -1, -1)
+		var reason := engine.explain_cannot_play_card(ap, card_view.card_data, -1, -1)
 		_cancel_drag()
 		_show_warning_notice(reason)
 		return
@@ -808,12 +853,13 @@ func _on_token_drag_started(token: BoardToken) -> void:
 	_selected_token_id = token.card_data.id
 	_rebuild_active_buttons()
 
-	if engine.current_player != 1 or engine.phase != GameEngine.Phase.PLAY:
-		if token.card_data.owner == 1:
+	var ap := _active_human_player()
+	if engine.current_player != ap or engine.phase != GameEngine.Phase.PLAY:
+		if token.card_data.owner == ap:
 			_show_warning_notice("주의!: 드로우 단계입니다. 먼저 우측 더미에서 카드를 1장 뽑으세요.")
 		return
 
-	if token.card_data.owner != 1:
+	if token.card_data.owner != ap:
 		return
 
 	if not token.card_data.can_act():
@@ -840,7 +886,7 @@ func _on_token_drag_started(token: BoardToken) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if _warn_modal != null and _warn_modal.visible:
+	if _overlays != null and _overlays.is_blocking_input():
 		return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		_cancel_pending_target()
@@ -892,6 +938,7 @@ func _finish_drag(drop_cell: Vector2i) -> void:
 	var events: Array[GameEvent] = []
 	var warn_msg := ""
 
+	var ap := _active_human_player()
 	if _drag_mode == DragMode.HAND_CARD and is_instance_valid(_dragged_card_view):
 		var card := _dragged_card_view.card_data
 		if drop_cell != Vector2i(-1, -1):
@@ -905,14 +952,14 @@ func _finish_drag(drop_cell: Vector2i) -> void:
 						"kind": "spell2",
 						"card_id": card.id,
 						"t1": drop_cell,
-						"valid_cells": engine.get_valid_second_targets(1, card),
+						"valid_cells": engine.get_valid_second_targets(ap, card),
 						"hint": step2_hint,
 						"highlight": BoardTile.Highlight.PLAY_OR_MOVE,
 					})
 					return
-				events = engine.play_card(1, card.id, drop_cell.x, drop_cell.y)
+				events = engine.play_card(ap, card.id, drop_cell.x, drop_cell.y)
 			else:
-				warn_msg = engine.explain_cannot_play_card(1, card, drop_cell.x, drop_cell.y)
+				warn_msg = engine.explain_cannot_play_card(ap, card, drop_cell.x, drop_cell.y)
 	elif _drag_mode == DragMode.BOARD_TOKEN and is_instance_valid(_dragged_token):
 		var cid := _dragged_token.card_data.id
 		var orig_pos := _dragged_token.grid_pos
@@ -967,6 +1014,25 @@ func _on_playback_started() -> void:
 
 func _on_playback_finished() -> void:
 	_sync_all_board_visuals()
+	if _match_mode == "tutorial" and not _tutorial_cleared:
+		var ts := load("res://scripts/core/TutorialStages.gd") as GDScript
+		if ts.check_objective(engine, _tutorial_stage_idx):
+			_tutorial_cleared = true
+			var st: Dictionary = ts.get_stage(_tutorial_stage_idx)
+			var ps := load("res://scripts/core/ProfileStore.gd") as GDScript
+			ps.mark_tutorial_completed(str(st["id"]))
+			sound_mgr.play_sfx("victory", 0.0)
+			if _overlays != null:
+				_overlays.show_tutorial_clear(st, _tutorial_stage_idx + 1 < ts.get_stage_count())
+			_refresh_controls_state()
+			return
+	if _pending_hotseat_switch and _match_mode == "local_2p" and not engine.is_game_over:
+		_pending_hotseat_switch = false
+		_waiting_hotseat_confirm = true
+		var db := load("res://scripts/core/CardDatabase.gd") as GDScript
+		var next_race: String = engine.races.get(engine.current_player, _p1_race_pick)
+		if _overlays != null:
+			_overlays.show_hotseat_curtain(engine.current_player, db.get_race_label(next_race), engine.turn_number)
 	_refresh_controls_state()
 
 
@@ -983,16 +1049,22 @@ func _handle_event(ev: GameEvent) -> void:
 			var r1: String = db.get_race_label(r1_id)
 			var r2: String = db.get_race_label(r2_id)
 			sound_mgr.play_sfx("turn_start", 0.02)
-			await _show_vs_intro(r1, r2)
+			if _match_mode != "tutorial":
+				await _show_vs_intro(r1, r2)
 
 		GameEvent.Type.TURN_START:
 			var p: int = ev.payload["player"]
 			var t: int = ev.payload["turn"]
-			_turn_label.text = "턴 %d — %s" % [t, "내 턴" if p == 1 else "상대 턴 (AI)"]
+			var turn_owner_txt := "P1 턴" if p == 1 else ("P2 턴" if _match_mode == "local_2p" else "상대 턴 (AI)")
+			if _match_mode != "local_2p" and p == 1:
+				turn_owner_txt = "내 턴"
+			_turn_label.text = "턴 %d — %s" % [t, turn_owner_txt]
 			if _history_bar != null:
 				_history_bar.start_turn(t, p)
 			sound_mgr.play_sfx("turn_start", 0.03)
-			await _show_banner("내 턴!" if p == 1 else "상대 턴", _dur(0.50))
+			if _match_mode != "tutorial":
+				var banner_txt := ("플레이어 %d 턴!" % p) if _match_mode == "local_2p" else ("내 턴!" if p == 1 else "상대 턴")
+				await _show_banner(banner_txt, _dur(0.50))
 
 		GameEvent.Type.PHASE_CHANGE:
 			_refresh_controls_state()
@@ -1001,15 +1073,13 @@ func _handle_event(ev: GameEvent) -> void:
 			var p: int = ev.payload["player"]
 			var card: CardData = ev.payload["card"]
 			var is_init: bool = ev.payload.get("initial", false)
-			var spawn_pos := Vector2(size.x * 0.5, size.y * 0.45) if p == 1 else Vector2(size.x * 0.85, 40)
-			if p == 1 and _draw_piles.has(card.category):
+			var is_viewer := (p == _hand_viewer_player)
+			var spawn_pos := Vector2(size.x * 0.5, size.y * 0.45) if is_viewer else Vector2(size.x * 0.85, 40)
+			if is_viewer and _draw_piles.has(card.category):
 				var pile_root: Control = _draw_piles[card.category]["root"]
 				spawn_pos = pile_root.global_position
 			sound_mgr.play_sfx("card_draw", 0.08, -2.0 if is_init else 0.0)
-			if p == 1:
-				_player_hand.add_card_animated(card, spawn_pos)
-			else:
-				_opponent_hand.add_card_animated(card, spawn_pos)
+			_hand_view_for(p).add_card_animated(card, spawn_pos)
 			_update_deck_counts()
 			await get_tree().create_timer(_dur(0.09 if is_init else 0.22)).timeout
 
@@ -1019,10 +1089,7 @@ func _handle_event(ev: GameEvent) -> void:
 			var r: int = ev.payload["r"]
 			var c: int = ev.payload["c"]
 			var is_meat_drop: bool = bool(ev.payload.get("is_meat", false))
-			if p == 1:
-				_player_hand.remove_card_by_id(card.id)
-			else:
-				_opponent_hand.remove_card_by_id(card.id)
+			_hand_view_for(p).remove_card_by_id(card.id)
 			var tok := _spawn_token(card, Vector2i(r, c))
 			var tile_center: Vector2 = _tiles[r][c].get_center_global()
 			if bool(ev.payload.get("emerald_wave", false)):
@@ -1047,10 +1114,7 @@ func _handle_event(ev: GameEvent) -> void:
 			var tc: int = ev.payload["target_c"]
 			var kind: String = str(ev.payload.get("spell_kind", "damage"))
 			var fx_tag: String = str(ev.payload.get("fx_tag", ""))
-			if p == 1:
-				_player_hand.remove_card_by_id(card.id)
-			else:
-				_opponent_hand.remove_card_by_id(card.id)
+			_hand_view_for(p).remove_card_by_id(card.id)
 			var target_pos: Vector2 = _tiles[tr][tc].get_center_global()
 			if fx_tag == "hook_execute":
 				# 갈고리 처형: 녹슨 갈고리 발사 → 톱니바퀴 소리 + 끌어당김 → 붉은 물감 잔상 + 푸슉!
@@ -1296,12 +1360,18 @@ func _handle_event(ev: GameEvent) -> void:
 			var reason: String = str(ev.payload.get("reason", ""))
 			if _history_bar != null:
 				_history_bar.end_current_turn()
+			if _match_mode == "tutorial":
+				# 튜토리얼 클리어 모달은 _on_playback_finished에서 처리
+				return
 			var ps := load("res://scripts/core/ProfileStore.gd") as GDScript
-			ps.record_match(_p1_race_pick, _p2_race_pick, w, _ai_difficulty, engine.turn_number)
+			var rec_diff := "local_2p" if _match_mode == "local_2p" else _ai_difficulty
+			ps.record_match(_p1_race_pick, _p2_race_pick, w, rec_diff, engine.turn_number)
 			var msg := "무승부!" if w == -1 else ("승리!" if w == 1 else "패배...")
-			if reason == "surrender":
+			if _match_mode == "local_2p":
+				msg = "무승부!" if w == -1 else ("플레이어 1 승리!" if w == 1 else "플레이어 2 승리!")
+			elif reason == "surrender":
 				msg = "상대 항복 — 승리!" if w == 1 else "항복 — 패배..."
-			if w == 1:
+			if w == 1 or _match_mode == "local_2p":
 				sound_mgr.play_sfx("victory", 0.0)
 			else:
 				sound_mgr.play_sfx("destroy", 0.0)
@@ -1515,7 +1585,8 @@ func _sync_all_board_visuals() -> void:
 		if not engine.is_cell_coexisting(cell_pos.x, cell_pos.y):
 			_flipped_cells.erase(cell_pos)
 
-	var is_p1_turn := engine.current_player == 1 and engine.phase == GameEngine.Phase.PLAY and not engine.is_game_over
+	var ap := _active_human_player()
+	var is_active_turn := engine.current_player == ap and engine.phase == GameEngine.Phase.PLAY and not engine.is_game_over and not _waiting_hotseat_confirm
 	for tid in _tokens_by_id.keys():
 		var tok: BoardToken = _tokens_by_id[tid]
 		if is_instance_valid(tok) and tok.card_data != null:
@@ -1529,8 +1600,8 @@ func _sync_all_board_visuals() -> void:
 			tok.z_index = 42 if is_visible_face else 38
 			tok.global_position = _get_token_slot_global_pos(r, c, tok.card_data.category)
 
-			var has_act := is_p1_turn and not engine.get_active_specs(tid).is_empty()
-			tok.refresh(is_p1_turn, has_act)
+			var has_act := is_active_turn and not engine.get_active_specs(tid).is_empty()
+			tok.refresh(is_active_turn, has_act, ap)
 			var is_flipped: bool = bool(_flipped_cells.get(Vector2i(r, c), false))
 			tok.set_coexist_badge(co_mode, is_flipped)
 			var partner_c: CardData = null
@@ -1720,7 +1791,7 @@ func _handle_pending_target_click(cell: Vector2i) -> void:
 		var cid: int = int(_pending_target["card_id"])
 		var t1: Vector2i = _pending_target["t1"]
 		_cancel_pending_target()
-		var evs := engine.play_card(1, cid, t1.x, t1.y, cell.x, cell.y)
+		var evs := engine.play_card(_active_human_player(), cid, t1.x, t1.y, cell.x, cell.y)
 		if not evs.is_empty():
 			event_player.enqueue(evs)
 	elif kind == "active":
@@ -1765,9 +1836,10 @@ func _cancel_pending_target() -> void:
 
 
 func _update_deck_counts() -> void:
+	var ap := _active_human_player()
 	for cat in _draw_piles.keys():
 		var info: Dictionary = _draw_piles[cat]
-		var cnt := engine.get_deck_count(1, cat)
+		var cnt := engine.get_deck_count(ap, cat)
 		var count_lbl: Label = info["count_lbl"]
 		var root: Control = info["root"]
 		count_lbl.text = "남은 %d장" % cnt
@@ -1808,331 +1880,34 @@ func _refresh_controls_state() -> void:
 
 
 func _show_banner(text: String, hold_sec: float) -> void:
-	_banner_label.text = text
-	_banner_panel.visible = true
-	_banner_panel.modulate.a = 0.0
-	_banner_panel.scale = Vector2(0.88, 0.88)
-	_banner_panel.pivot_offset = _banner_panel.size * 0.5
-
-	var tw := create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(_banner_panel, "modulate:a", 1.0, 0.16)
-	tw.tween_property(_banner_panel, "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	await tw.finished
-
-	await get_tree().create_timer(hold_sec).timeout
-
-	var tw_out := create_tween()
-	tw_out.tween_property(_banner_panel, "modulate:a", 0.0, 0.18)
-	await tw_out.finished
-	_banner_panel.visible = false
-
-
-## ---------------- 7단계: VS 인트로 · 영웅 컷인 · 묘지 열람 · 결과 화면 ----------------
-
-func _build_stage7_overlays() -> void:
-	# 1) VS 매치 인트로 오버레이
-	_vs_overlay = ColorRect.new()
-	_vs_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_vs_overlay.color = Color(0.04, 0.03, 0.03, 0.78)
-	_vs_overlay.z_index = 480
-	_vs_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_vs_overlay.visible = false
-	add_child(_vs_overlay)
-
-	var vs_center := CenterContainer.new()
-	vs_center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_vs_overlay.add_child(vs_center)
-
-	var vs_row := HBoxContainer.new()
-	vs_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	vs_row.add_theme_constant_override("separation", 32)
-	vs_center.add_child(vs_row)
-
-	_vs_p1_label = Label.new()
-	_vs_p1_label.add_theme_font_size_override("font_size", 32)
-	_vs_p1_label.add_theme_color_override("font_color", Color(0.52, 0.84, 1.0))
-	vs_row.add_child(_vs_p1_label)
-
-	var vs_mid := Label.new()
-	vs_mid.text = "VS"
-	vs_mid.add_theme_font_size_override("font_size", 46)
-	vs_mid.add_theme_color_override("font_color", Color(1.0, 0.84, 0.34))
-	vs_row.add_child(vs_mid)
-
-	_vs_p2_label = Label.new()
-	_vs_p2_label.add_theme_font_size_override("font_size", 32)
-	_vs_p2_label.add_theme_color_override("font_color", Color(1.0, 0.54, 0.46))
-	vs_row.add_child(_vs_p2_label)
-
-	# 2) 영웅 프로모션 풀스크린 컷인
-	_hero_cutin_overlay = ColorRect.new()
-	_hero_cutin_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_hero_cutin_overlay.color = Color(0.05, 0.03, 0.02, 0.80)
-	_hero_cutin_overlay.z_index = 490
-	_hero_cutin_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hero_cutin_overlay.visible = false
-	add_child(_hero_cutin_overlay)
-
-	var hc_center := CenterContainer.new()
-	hc_center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_hero_cutin_overlay.add_child(hc_center)
-
-	var hc_vbox := VBoxContainer.new()
-	hc_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	hc_vbox.add_theme_constant_override("separation", 16)
-	hc_center.add_child(hc_vbox)
-
-	_hero_cutin_title = Label.new()
-	_hero_cutin_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hero_cutin_title.add_theme_font_size_override("font_size", 34)
-	_hero_cutin_title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42))
-	hc_vbox.add_child(_hero_cutin_title)
-
-	var hc_card_wrap := CenterContainer.new()
-	hc_card_wrap.custom_minimum_size = Vector2(200, 270)
-	hc_vbox.add_child(hc_card_wrap)
-
-	_hero_cutin_card = CardView.new()
-	_hero_cutin_card.scale = Vector2(1.3, 1.3)
-	hc_card_wrap.add_child(_hero_cutin_card)
-
-	# 3) 묘지 열람 모달
-	_grave_modal = ColorRect.new()
-	_grave_modal.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_grave_modal.color = Color(0.03, 0.02, 0.02, 0.72)
-	_grave_modal.z_index = 510
-	_grave_modal.visible = false
-	add_child(_grave_modal)
-
-	var g_center := CenterContainer.new()
-	g_center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_grave_modal.add_child(g_center)
-
-	var g_box := PanelContainer.new()
-	g_box.custom_minimum_size = Vector2(560, 380)
-	var g_sb := StyleBoxFlat.new()
-	g_sb.bg_color = Color(0.14, 0.11, 0.09)
-	g_sb.border_color = Color(0.82, 0.66, 0.34)
-	g_sb.set_border_width_all(3)
-	g_sb.set_corner_radius_all(14)
-	g_sb.set_content_margin_all(18)
-	g_box.add_theme_stylebox_override("panel", g_sb)
-	g_center.add_child(g_box)
-
-	var g_vbox := VBoxContainer.new()
-	g_vbox.add_theme_constant_override("separation", 10)
-	g_box.add_child(g_vbox)
-
-	var g_title := Label.new()
-	g_title.text = "묘지 열람 (재건설 대상 건물 확인 가능)"
-	g_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	g_title.add_theme_font_size_override("font_size", 18)
-	g_title.add_theme_color_override("font_color", Color(0.98, 0.86, 0.52))
-	g_vbox.add_child(g_title)
-
-	var g_cols := HBoxContainer.new()
-	g_cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	g_cols.add_theme_constant_override("separation", 16)
-	g_vbox.add_child(g_cols)
-
-	var s1 := ScrollContainer.new()
-	s1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	s1.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	g_cols.add_child(s1)
-	_grave_p1_list = Label.new()
-	_grave_p1_list.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_grave_p1_list.add_theme_font_size_override("font_size", 12)
-	_grave_p1_list.add_theme_color_override("font_color", Color(0.76, 0.90, 1.0))
-	s1.add_child(_grave_p1_list)
-
-	var s2 := ScrollContainer.new()
-	s2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	s2.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	g_cols.add_child(s2)
-	_grave_p2_list = Label.new()
-	_grave_p2_list.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_grave_p2_list.add_theme_font_size_override("font_size", 12)
-	_grave_p2_list.add_theme_color_override("font_color", Color(1.0, 0.78, 0.74))
-	s2.add_child(_grave_p2_list)
-
-	var g_close := Button.new()
-	g_close.text = "닫기"
-	g_close.custom_minimum_size = Vector2(0, 38)
-	g_close.pressed.connect(func() -> void: _grave_modal.visible = false)
-	g_vbox.add_child(g_close)
-
-	# 4) 승리 / 패배 / 무승부 결과 화면 모달
-	_result_modal = ColorRect.new()
-	_result_modal.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_result_modal.color = Color(0.03, 0.02, 0.02, 0.76)
-	_result_modal.z_index = 520
-	_result_modal.visible = false
-	add_child(_result_modal)
-
-	var r_center := CenterContainer.new()
-	r_center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_result_modal.add_child(r_center)
-
-	var r_box := PanelContainer.new()
-	r_box.custom_minimum_size = Vector2(440, 270)
-	r_box.add_theme_stylebox_override("panel", g_sb)
-	r_center.add_child(r_box)
-
-	var r_vbox := VBoxContainer.new()
-	r_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	r_vbox.add_theme_constant_override("separation", 14)
-	r_box.add_child(r_vbox)
-
-	_result_title = Label.new()
-	_result_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_result_title.add_theme_font_size_override("font_size", 32)
-	_result_title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.44))
-	r_vbox.add_child(_result_title)
-
-	_result_stats = Label.new()
-	_result_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_result_stats.add_theme_font_size_override("font_size", 14)
-	_result_stats.add_theme_color_override("font_color", Color(0.92, 0.88, 0.80))
-	r_vbox.add_child(_result_stats)
-
-	var r_btns := HBoxContainer.new()
-	r_btns.add_theme_constant_override("separation", 10)
-	r_vbox.add_child(r_btns)
-
-	var r_retry := Button.new()
-	r_retry.text = "바로 재대전"
-	r_retry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	r_retry.custom_minimum_size = Vector2(0, 44)
-	r_retry.pressed.connect(func() -> void:
-		_result_modal.visible = false
-		_start_match()
-	)
-	r_btns.add_child(r_retry)
-
-	var r_race := Button.new()
-	r_race.text = "종족 변경"
-	r_race.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	r_race.custom_minimum_size = Vector2(0, 44)
-	r_race.pressed.connect(func() -> void:
-		_result_modal.visible = false
-		_open_race_modal()
-	)
-	r_btns.add_child(r_race)
-
-	var r_lobby := Button.new()
-	r_lobby.text = "로비로"
-	r_lobby.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	r_lobby.custom_minimum_size = Vector2(0, 44)
-	r_lobby.pressed.connect(_go_to_lobby)
-	r_btns.add_child(r_lobby)
-
-	# 5) 규칙 위반 / 발동 불가 경고 팝업 ('주의!: ...', 화면 가려도 됨)
-	_warn_modal = ColorRect.new()
-	_warn_modal.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_warn_modal.color = Color(0.04, 0.02, 0.02, 0.62)
-	_warn_modal.z_index = 550
-	_warn_modal.visible = false
-	_warn_modal.gui_input.connect(func(ev: InputEvent) -> void:
-		if ev is InputEventMouseButton and ev.pressed:
-			_warn_modal.visible = false
-	)
-	add_child(_warn_modal)
-
-	var w_center := CenterContainer.new()
-	w_center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	w_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_warn_modal.add_child(w_center)
-
-	var w_box := PanelContainer.new()
-	w_box.custom_minimum_size = Vector2(480, 150)
-	var w_sb := StyleBoxFlat.new()
-	w_sb.bg_color = Color(0.22, 0.09, 0.08, 0.97)
-	w_sb.border_color = Color(1.0, 0.44, 0.28)
-	w_sb.set_border_width_all(3)
-	w_sb.set_corner_radius_all(14)
-	w_sb.set_content_margin_all(20)
-	w_box.add_theme_stylebox_override("panel", w_sb)
-	w_center.add_child(w_box)
-
-	var w_vbox := VBoxContainer.new()
-	w_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	w_vbox.add_theme_constant_override("separation", 12)
-	w_box.add_child(w_vbox)
-
-	_warn_label = Label.new()
-	_warn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_warn_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_warn_label.add_theme_font_size_override("font_size", 18)
-	_warn_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.72))
-	w_vbox.add_child(_warn_label)
-
-	var w_ok := Button.new()
-	w_ok.text = "확인"
-	w_ok.custom_minimum_size = Vector2(120, 34)
-	w_ok.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	w_ok.pressed.connect(func() -> void: _warn_modal.visible = false)
-	w_vbox.add_child(w_ok)
+	if _overlays != null:
+		await _overlays.show_banner(text, hold_sec)
 
 
 func _show_warning_notice(msg: String) -> void:
-	if msg == "" or _warn_modal == null:
+	if msg == "" or _overlays == null:
 		return
-	_warn_label.text = msg
-	_warn_modal.visible = true
+	_overlays.show_warning(msg)
 	sound_mgr.play_sfx("shield_block", 0.02, -4.0)
 
 
 func _show_vs_intro(p1_race_name: String, p2_race_name: String) -> void:
-	_vs_p1_label.text = "P1 · %s" % p1_race_name
-	_vs_p2_label.text = "AI · %s" % p2_race_name
-	_vs_overlay.visible = true
-	_vs_overlay.modulate.a = 0.0
-	var tw := create_tween()
-	tw.tween_property(_vs_overlay, "modulate:a", 1.0, _dur(0.18))
-	await tw.finished
-	await get_tree().create_timer(_dur(0.75)).timeout
-	var tw_out := create_tween()
-	tw_out.tween_property(_vs_overlay, "modulate:a", 0.0, _dur(0.22))
-	await tw_out.finished
-	_vs_overlay.visible = false
+	if _overlays == null:
+		return
+	var p2_prefix := "P2 · " if _match_mode == "local_2p" else "AI · "
+	await _overlays.show_vs_intro("P1 · %s" % p1_race_name, "%s%s" % [p2_prefix, p2_race_name], _speed_mult)
 
 
 func _show_hero_cutin(hero_card: CardData) -> void:
-	_hero_cutin_title.text = "영웅 강림 — %s!" % hero_card.name
-	_hero_cutin_card.setup(hero_card, false, true)
-	_hero_cutin_overlay.visible = true
-	_hero_cutin_overlay.modulate.a = 0.0
-	var tw := create_tween()
-	tw.tween_property(_hero_cutin_overlay, "modulate:a", 1.0, _dur(0.18))
-	await tw.finished
-	await get_tree().create_timer(_dur(1.05)).timeout
-	var tw_out := create_tween()
-	tw_out.tween_property(_hero_cutin_overlay, "modulate:a", 0.0, _dur(0.22))
-	await tw_out.finished
-	_hero_cutin_overlay.visible = false
+	if _overlays != null:
+		await _overlays.show_hero_cutin(hero_card, _speed_mult)
 
 
 func _open_graveyard_modal() -> void:
-	var p1_lines: Array[String] = ["[내 묘지 (%d장)]" % engine.graveyard[1].size()]
-	for c in engine.graveyard[1]:
-		p1_lines.append("• %s (%s %d/%d/%d)" % [c.name, c.get_category_label(), c.innate_atk, c.innate_hp, c.innate_defense])
-	var p2_lines: Array[String] = ["[상대 묘지 (%d장)]" % engine.graveyard[2].size()]
-	for c in engine.graveyard[2]:
-		p2_lines.append("• %s (%s %d/%d/%d)" % [c.name, c.get_category_label(), c.innate_atk, c.innate_hp, c.innate_defense])
-	_grave_p1_list.text = "\n".join(p1_lines)
-	_grave_p2_list.text = "\n".join(p2_lines)
-	_grave_modal.visible = true
+	if _overlays != null:
+		_overlays.open_graveyard_modal(engine, _active_human_player())
 
 
 func _show_result_modal(w: int, reason: String) -> void:
-	_result_title.text = "무승부!" if w == -1 else ("승리!" if w == 1 else "패배...")
-	var reason_txt := "과반 점령 달성"
-	match reason:
-		"deck_exhausted": reason_txt = "양쪽 덱 소진 — 점령 칸 비교"
-		"surrender": reason_txt = "항복"
-	var scores := engine.get_capture_scores()
-	_result_stats.text = "종료 사유: %s\n총 진행 턴: %d턴\n최종 점령: P1 %d칸  vs  P2 %d칸" % [
-		reason_txt, engine.turn_number, scores[1], scores[2]
-	]
-	_result_modal.visible = true
+	if _overlays != null:
+		_overlays.show_result_modal(w, reason, engine, _match_mode == "local_2p")

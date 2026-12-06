@@ -6,18 +6,23 @@ if not exist "%GODOT_CONSOLE%" (
   exit /b 1
 )
 
-echo === [1/3] Core Rules Tests ===
+echo === [1/4] Core Rules Tests ===
 "%GODOT_CONSOLE%" --headless --path "%~dp0godot" --script "res://scripts/tests/test_ad_rules.gd"
 if errorlevel 1 exit /b 1
 
 echo.
-echo === [2/3] Phase 1 Architecture Tests ===
+echo === [2/4] Phase 1 Architecture Tests ===
 "%GODOT_CONSOLE%" --headless --path "%~dp0godot" --script "res://scripts/tests/test_phase1_architecture.gd"
 if errorlevel 1 exit /b 1
 
 echo.
-echo === [3/3] Phase 2 AIPlayer Tests ===
+echo === [3/4] Phase 2 AIPlayer Tests ===
 "%GODOT_CONSOLE%" --headless --path "%~dp0godot" --script "res://scripts/tests/test_ai_player.gd"
+if errorlevel 1 exit /b 1
+
+echo.
+echo === [4/4] Phase 3 UX/Modes/Tutorial Tests ===
+"%GODOT_CONSOLE%" --headless --path "%~dp0godot" --script "res://scripts/tests/test_phase3_ux.gd"
 if errorlevel 1 exit /b 1
 
 echo.

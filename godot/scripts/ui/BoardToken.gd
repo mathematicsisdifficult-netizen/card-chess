@@ -239,7 +239,7 @@ func _make_badge(bg: Color, rim: Color, radius: int) -> Label:
 	return lbl
 
 
-func refresh(is_current_players_turn: bool = false, has_active_effect: bool = false) -> void:
+func refresh(is_current_players_turn: bool = false, has_active_effect: bool = false, active_player: int = 1) -> void:
 	if card_data == null or _body == null:
 		return
 
@@ -292,7 +292,7 @@ func refresh(is_current_players_turn: bool = false, has_active_effect: bool = fa
 	_def_lbl.text = str(card_data.defense)
 
 	# 오라 & 행동력 도트
-	var can_act_now := is_current_players_turn and card_data.owner == 1 and (card_data.can_act() or has_active_effect)
+	var can_act_now := is_current_players_turn and card_data.owner == active_player and (card_data.can_act() or has_active_effect)
 	var rider_charged := can_act_now and card_data.behavior == "rider" and card_data.moved_this_turn and card_data.attack_chances > 0
 	var gold_aura := rider_charged or (has_active_effect and not card_data.can_act())
 

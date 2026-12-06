@@ -20,6 +20,7 @@ static var anim_speed: float = 1.0 # 1.0 | 1.5 | 2.0
 # 전적 데이터
 static var race_stats: Dictionary = {} # { race_id: { "wins": int, "losses": int, "draws": int } }
 static var recent_matches: Array = []  # Array[Dictionary]
+static var completed_tutorials: Array = [] # Array[String] stage_id 목록
 
 
 static func ensure_loaded() -> void:
@@ -61,6 +62,7 @@ static func save_profile(profile_path: String = DEFAULT_PROFILE_PATH) -> void:
 	var payload := {
 		"race_stats": race_stats,
 		"recent_matches": recent_matches,
+		"completed_tutorials": completed_tutorials,
 	}
 	var f := FileAccess.open(profile_path, FileAccess.WRITE)
 	if f == null:
@@ -72,6 +74,7 @@ static func save_profile(profile_path: String = DEFAULT_PROFILE_PATH) -> void:
 static func _load_profile(profile_path: String) -> void:
 	race_stats.clear()
 	recent_matches.clear()
+	completed_tutorials.clear()
 	if not FileAccess.file_exists(profile_path):
 		return
 	var f := FileAccess.open(profile_path, FileAccess.READ)
@@ -87,6 +90,9 @@ static func _load_profile(profile_path: String) -> void:
 	var raw_recent: Variant = parsed.get("recent_matches", [])
 	if typeof(raw_recent) == TYPE_ARRAY:
 		recent_matches = raw_recent.duplicate(true)
+	var raw_tut: Variant = parsed.get("completed_tutorials", [])
+	if typeof(raw_tut) == TYPE_ARRAY:
+		completed_tutorials = raw_tut.duplicate(true)
 
 
 static func record_match(
@@ -161,9 +167,27 @@ static func format_stats_short(s: Dictionary) -> String:
 	return "%d승 %d패 (%.0f%%)" % [w, l, wr]
 
 
+static func mark_tutorial_completed(stage_id: String, profile_path: String = DEFAULT_PROFILE_PATH) -> void:
+	ensure_loaded()
+	if not completed_tutorials.has(stage_id):
+		completed_tutorials.append(stage_id)
+		save_profile(profile_path)
+
+
+static func is_tutorial_completed(stage_id: String) -> bool:
+	ensure_loaded()
+	return completed_tutorials.has(stage_id)
+
+
+static func get_completed_tutorial_count() -> int:
+	ensure_loaded()
+	return completed_tutorials.size()
+
+
 static func reset_profile(profile_path: String = DEFAULT_PROFILE_PATH) -> void:
 	race_stats.clear()
 	recent_matches.clear()
+	completed_tutorials.clear()
 	save_profile(profile_path)
 
 
